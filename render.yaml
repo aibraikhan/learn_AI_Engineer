@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: ai-engineer-forge
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: FORGE_ENV
+        value: production
+      - key: FORGE_DB_PATH
+        value: /data/progress.db
+      - key: FORGE_TRUST_PROXY
+        value: "1"
+      - key: FORGE_OWNER_PASSWORD
+        sync: false
+      - key: FORGE_SECRET_KEY
+        generateValue: true
+    disk:
+      name: forge-data
+      mountPath: /data
+      sizeGB: 1

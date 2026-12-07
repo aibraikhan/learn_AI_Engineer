@@ -1,0 +1,95 @@
+{
+  "name": "ai-engineer-forge-paper-graphite",
+  "version": "2.0.0",
+  "description": "Calm, eye-friendly editorial studio design tokens (Warm Paper light mode and Soft Graphite dark mode) replacing neon cyberpunk chrome.",
+  "color": {
+    "light": {
+      "bg-canvas": "#f6f6f3",
+      "bg-surface": "#ffffff",
+      "bg-subtle": "#eeeee9",
+      "bg-hover": "#e6e6df",
+      "bg-code": "#f2f2ed",
+      "border-subtle": "#e2e2da",
+      "border-control": "#8c919a",
+      "text-primary": "#18191c",
+      "text-secondary": "#474b54",
+      "text-muted": "#666b75",
+      "accent": "#234e70",
+      "accent-fill": "#1f496b",
+      "accent-fill-hover": "#183954",
+      "accent-on-fill": "#ffffff",
+      "accent-soft": "#eaf0f5",
+      "success-text": "#166534",
+      "success-bg": "#edf7f0",
+      "success-border": "#b7dfc3",
+      "warning-text": "#7c4a0d",
+      "warning-bg": "#faf3e3",
+      "warning-border": "#e3cfa3",
+      "danger-text": "#991b1b",
+      "danger-bg": "#fcf0f0",
+      "danger-border": "#e8c0c0",
+      "scrollbar-track": "#eeeee9",
+      "scrollbar-thumb": "#8c919a"
+    },
+    "dark": {
+      "bg-canvas": "#16181c",
+      "bg-surface": "#1d2026",
+      "bg-subtle": "#252931",
+      "bg-hover": "#2c313b",
+      "bg-code": "#181a1f",
+      "border-subtle": "#2e333d",
+      "border-control": "#5c6370",
+      "text-primary": "#e5e7eb",
+      "text-secondary": "#a3aab7",
+      "text-muted": "#88909f",
+      "accent": "#7aa2f7",
+      "accent-fill": "#3b66b4",
+      "accent-fill-hover": "#4a75c4",
+      "accent-on-fill": "#f8fafc",
+      "accent-soft": "#212b3d",
+      "success-text": "#86efac",
+      "success-bg": "#192820",
+      "success-border": "#2b4a37",
+      "warning-text": "#f3c969",
+      "warning-bg": "#282318",
+      "warning-border": "#4c3e23",
+      "danger-text": "#fca5a5",
+      "danger-bg": "#2b1b1e",
+      "danger-border": "#542c32",
+      "scrollbar-track": "#16181c",
+      "scrollbar-thumb": "#5c6370"
+    }
+  },
+  "typography": {
+    "families": {
+      "sans": "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      "mono": "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    },
+    "scale": {
+      "display-h1": { "size": "1.625rem", "lineHeight": "1.2", "letterSpacing": "-0.025em", "weight": 650 },
+      "heading": { "size": "1.125rem", "lineHeight": "1.35", "letterSpacing": "-0.015em", "weight": 600 },
+      "body": { "size": "0.9375rem", "lineHeight": "1.65", "letterSpacing": "0", "weight": 400 },
+      "meta": { "size": "0.8125rem", "lineHeight": "1.45", "letterSpacing": "0", "weight": 400 }
+    },
+    "measure": "65ch",
+    "numericVariant": "tabular-nums"
+  },
+  "spacing": {
+    "xs": "0.25rem",
+    "sm": "0.5rem",
+    "md": "1rem",
+    "lg": "1.5rem",
+    "xl": "2rem",
+    "2xl": "3rem"
+  },
+  "radius": {
+    "sm": "0.375rem",
+    "md": "0.5rem",
+    "lg": "0.75rem"
+  },
+  "motion": {
+    "durationFast": "140ms",
+    "durationNormal": "180ms",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  }
+}

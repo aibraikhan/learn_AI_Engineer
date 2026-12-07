@@ -1,0 +1,6 @@
+# Starter docker-compose.yml (intentionally incomplete — fix for Boss Stage 5!)
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"

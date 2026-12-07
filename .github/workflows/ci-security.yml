@@ -1,0 +1,49 @@
+name: CI & Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-security-and-curriculum:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install --no-cache-dir -r backend/requirements.txt
+      - name: Run API, curriculum, OWASP & Chain-of-Custody tests
+        run: backend/.venv/bin/pytest backend/tests -v
+
+  frontend-build-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install and build frontend without source maps
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+          if find dist -name "*.map" | grep -q .; then
+            echo "ERROR: Source maps detected in production build!"
+            exit 1
+          fi
+
+  docker-build-smoke:
+    needs: [backend-security-and-curriculum, frontend-build-and-audit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build hardened multi-stage container
+        run: docker build -t ai-engineer-forge:ci .

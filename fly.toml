@@ -1,0 +1,33 @@
+app = "ai-engineer-forge-2027"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  FORGE_ENV = "production"
+  FORGE_DB_PATH = "/data/progress.db"
+  FORGE_TRUST_PROXY = "1"
+  PORT = "8000"
+
+[mounts]
+  source = "forge_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "4s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

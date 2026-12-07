@@ -1,0 +1,34 @@
+services:
+  forge-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      FORGE_ENV: production
+      FORGE_DB_PATH: /data/progress.db
+      FORGE_TRUST_PROXY: "1"
+      FORGE_OWNER_PASSWORD: "${FORGE_OWNER_PASSWORD:?Set a strong FORGE_OWNER_PASSWORD (>= 12 chars)}"
+      FORGE_SECRET_KEY: "${FORGE_SECRET_KEY:?Set a random 32+ char FORGE_SECRET_KEY}"
+    volumes:
+      - forge_prod_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: "1.0"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+
+volumes:
+  forge_prod_data:

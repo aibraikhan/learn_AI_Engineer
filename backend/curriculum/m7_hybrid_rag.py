@@ -1,0 +1,847 @@
+"""Module 7: Production Hybrid RAG & pgvector."""
+
+from __future__ import annotations
+
+MODULE: dict = {
+    "id": "m7-hybrid-rag",
+    "order": 7,
+    "code": "M7",
+    "title": "Production Hybrid RAG и pgvector",
+    "subtitle": "Markdown-чанкинг, Cosine Vector Search, Reciprocal Rank Fusion (RRF), Reranking и верификация цитат",
+    "grade_unlocked": "L7-Candidate: Hybrid RAG Architect",
+    "skills": [
+        "Markdown-Aware Semantic Chunking",
+        "Cosine Similarity & pgvector <=>",
+        "BM25-Lite + Dense Reciprocal Rank Fusion",
+        "Cross-Encoder Reranking & Deduplication",
+        "Grounded RAG Prompting & Citation Verifier",
+    ],
+    "ai_setup_required": "optional_gemini_or_gguf",
+    "boss": {
+        "id": "boss-m7",
+        "title": "NexusAI Hybrid RAG Retriever & Citation Engine",
+        "workspace_dir": "student_workspace/nexus_ai/stage_7_rag",
+        "xp_reward": 300,
+        "deliverables": ["chunker.py", "hybrid_search.py"],
+        "description_markdown": (
+            "## Босс-проект Stage 7: NexusAI Hybrid RAG Engine\n\n"
+            "Реализуйте полный RAG-движок для **NexusAI** в `student_workspace/nexus_ai/stage_7_rag/`:\n\n"
+            "1. **`chunker.py`**:\n"
+            "   - `chunk_markdown(text, doc_id, chunk_size=300, overlap=50)`: семантический чанкер, сохраняющий иерархию заголовков (`section`) и `chunk_id`.\n"
+            "2. **`hybrid_search.py`**:\n"
+            "   - `cosine_similarity(vec_a, vec_b)` и `dense_search(query_vec, chunks, top_k=5)` (семантика `pgvector <=>`).\n"
+            "   - `keyword_search(query, chunks, top_k=5)`: лексический поиск (IDF-взвешенные совпадения терминов).\n"
+            "   - `hybrid_rrf_search(query, chunks, embed_fn, k=60, top_k=5)`: объединение Sparse + Dense через Reciprocal Rank Fusion.\n"
+            "   - `build_grounded_context(query, chunks, max_chars=2000)` и `verify_citations(answer, allowed_ids)`: защита от галлюцинаций ссылок.\n\n"
+            "Внешние векторные БД и тяжёлые ML-библиотеки не требуются — алгоритмы работают на чистом Python + `math` и инъектируемой `embed_fn`."
+        ),
+        "notebook_blueprint": (
+            "Нарисуйте конвейер Hybrid RAG: Markdown Docs -> Header-Aware Chunker -> "
+            "[Dense Vector Search (pgvector <=>) || Sparse Keyword Search] -> RRF (1/(60+rank)) -> "
+            "Rerank/Dedup -> Grounded Prompt [doc_id] -> LLM -> Citation Verifier."
+        ),
+        "test_code": '''import pytest
+
+from chunker import chunk_markdown
+from hybrid_search import (
+    build_grounded_context,
+    cosine_similarity,
+    dense_search,
+    hybrid_rrf_search,
+    keyword_search,
+    verify_citations,
+)
+
+
+def _toy_embed(text: str) -> list[float]:
+    t = text.lower()
+    return [
+        float(t.count("vector") + t.count("pgvector") + t.count("embedding")),
+        float(t.count("sql") + t.count("postgres") + t.count("index")),
+        float(t.count("agent") + t.count("mcp") + t.count("tool")),
+    ]
+
+
+def test_chunk_markdown_preserves_sections_and_limits():
+    md = (
+        "# Architecture\\n\\n"
+        "Pgvector stores embeddings efficiently.\\n\\n"
+        "HNSW index speeds up vector search.\\n\\n"
+        "## Security\\n\\n"
+        "Always validate citations and redact PII."
+    )
+    chunks = chunk_markdown(md, doc_id="doc1", chunk_size=65, overlap=10)
+    assert len(chunks) >= 2
+    assert all(len(c["text"]) <= 65 for c in chunks)
+    assert any(c["section"] == "Architecture" for c in chunks)
+    assert any(c["section"] == "Architecture > Security" for c in chunks)
+
+
+def test_hybrid_rrf_merges_sparse_and_dense():
+    chunks = [
+        {"id": "c1", "text": "pgvector HNSW index for fast vector embedding search", "embedding": _toy_embed("pgvector HNSW index for fast vector embedding search")},
+        {"id": "c2", "text": "PostgreSQL B-tree SQL index tuning guide", "embedding": _toy_embed("PostgreSQL B-tree SQL index tuning guide")},
+        {"id": "c3", "text": "MCP tool calling agent orchestration", "embedding": _toy_embed("MCP tool calling agent orchestration")},
+    ]
+    assert cosine_similarity([1.0, 0.0], [1.0, 0.0]) == pytest.approx(1.0)
+    dense = dense_search(_toy_embed("pgvector embedding"), chunks, top_k=2)
+    assert dense[0]["id"] == "c1"
+    sparse = keyword_search("HNSW pgvector", chunks, top_k=2)
+    assert sparse[0]["id"] == "c1"
+    fused = hybrid_rrf_search("HNSW pgvector", chunks, embed_fn=_toy_embed, k=60, top_k=2)
+    assert fused[0]["id"] == "c1"
+    assert fused[0]["rrf_score"] > 0
+
+
+def test_grounded_context_and_citation_verifier():
+    selected = [
+        {"id": "c1", "text": "Pgvector uses <=> for cosine distance."},
+        {"id": "c2", "text": "RRF uses k=60 smoothing."},
+    ]
+    prompt = build_grounded_context("How does pgvector work?", selected, max_chars=500)
+    assert "[c1]" in prompt and "[c2]" in prompt
+
+    ok = verify_citations("Pgvector uses cosine distance [c1].", {"c1", "c2"})
+    assert ok["is_grounded"] is True
+    assert ok["valid_citations"] == ["c1"]
+    assert ok["hallucinated_citations"] == []
+
+    bad = verify_citations("See [c1] and invented [c99].", {"c1", "c2"})
+    assert bad["is_grounded"] is False
+    assert bad["hallucinated_citations"] == ["c99"]
+''',
+    },
+    "lessons": [
+        {
+            "id": "m7-l1-markdown-chunker",
+            "order": 1,
+            "title": "Markdown-Aware Semantic Chunker с метаданными секций",
+            "lesson_type": "python",
+            "xp": 120,
+            "estimated_minutes": 25,
+            "theory_markdown": (
+                "### 20/80: Почему наивный `text[i:i+500]` ломает RAG\n\n"
+                "Наивная нарезка фиксированным окном рвёт абзацы и отделяет заголовок (`## Pricing`) от таблицы под ним. "
+                "В результате чанк теряет смысл, и эмбеддер не понимает, к чему относятся цифры.\n\n"
+                "**Markdown-Aware Semantic Chunker** работает иначе:\n"
+                "1. Отслеживает стек заголовков `#`, `##`, `###`, формируя иерархический путь `section` (например, `'API > Auth'`).\n"
+                "2. Не смешивает разные секции в одном чанке.\n"
+                "3. Нарезает по границам абзацев (`\\n\\n`) в пределах `chunk_size`, а слишком длинные абзацы режет скользящим окном с `overlap`."
+            ),
+            "official_docs": {
+                "title": "RAG Chunking Strategies — Structure-Aware Splitting",
+                "url": "https://www.postgresql.org/docs/current/textsearch.html",
+                "signature": "chunk_markdown(text, doc_id, chunk_size=300, overlap=50) -> list[dict]",
+                "ru_explanation": "Привязка каждого чанка к `doc_id` и `section` позволяет позже делать citation-ссылки и фильтровать поиск по разделам.",
+            },
+            "notebook_prompt": {
+                "note_number": "M7-01",
+                "title": "Markdown-Aware Chunking",
+                "what_to_draw": "Дерево Markdown (# -> ## -> ###) и превращение веток в чанки с полями {chunk_id, doc_id, section, text} без смешивания секций.",
+                "why_it_matters": "Качество retrieval на 70% определяется качеством чанкинга: мусор на входе даёт мусор на выходе даже с лучшей LLM.",
+            },
+            "interview_trap": {
+                "question": "Зачем нужен `overlap` между чанками и что будет, если сделать `overlap >= chunk_size`?",
+                "ideal_answer": (
+                    "`overlap` сохраняет смысловую связность на стыке соседних кусков текста, чтобы факт на границе не потерялся. "
+                    "Если `overlap >= chunk_size`, шаг окна `chunk_size - overlap <= 0` приведёт к бесконечному циклу, поэтому нужна валидация."
+                ),
+            },
+            "task_markdown": (
+                "Реализуйте `chunk_markdown(text: str, doc_id: str, chunk_size: int = 300, overlap: int = 50) -> list[dict]`:\n\n"
+                "**Правила:**\n"
+                "1. Проверьте `chunk_size > 0` и `0 <= overlap < chunk_size` (иначе `ValueError`).\n"
+                "2. Пройдите по строкам: заголовок `^(#{1,6})\\s+(.+)$` обновляет стек секций по уровню `#` (удаляя более глубокие уровни). "
+                "`section` = `' > '.join(...)` по возрастанию уровней; до первого заголовка `section = 'root'`.\n"
+                "3. Текст внутри каждой секции разбивается по абзацам (`\\n\\n`). Разные секции **никогда** не объединяются в один чанк.\n"
+                "4. Абзацы собираются в чанк, пока их объединение через `'\\n\\n'` `<= chunk_size`. "
+                "Если одиночный абзац длиннее `chunk_size`, нарежьте его окном длины `chunk_size` с шагом `chunk_size - overlap`.\n"
+                "5. При переходе к следующему чанку в той же секции (если `overlap > 0`), можно перенести хвост предыдущего чанка длиной `overlap` (если вместе с новым абзацем не превышается `chunk_size`).\n"
+                "6. Каждый элемент результата: `{'chunk_id': f'{doc_id}#{idx}', 'doc_id': doc_id, 'section': section, 'chunk_index': idx, 'text': chunk_text}` (только непустые чанки, везде `len(text) <= chunk_size`)."
+            ),
+            "starter_code": (
+                "import re\n\n\n"
+                "def chunk_markdown(\n"
+                "    text: str,\n"
+                "    doc_id: str,\n"
+                "    chunk_size: int = 300,\n"
+                "    overlap: int = 50,\n"
+                ") -> list[dict]:\n"
+                "    raise NotImplementedError('Implement chunk_markdown')\n"
+            ),
+            "reference_solution": (
+                "import re\n\n\n"
+                "def _split_long_paragraph(para: str, chunk_size: int, overlap: int) -> list[str]:\n"
+                "    if len(para) <= chunk_size:\n"
+                "        return [para]\n"
+                "    step = chunk_size - overlap\n"
+                "    parts: list[str] = []\n"
+                "    start = 0\n"
+                "    while start < len(para):\n"
+                "        part = para[start : start + chunk_size].strip()\n"
+                "        if part:\n"
+                "            parts.append(part)\n"
+                "        if start + chunk_size >= len(para):\n"
+                "            break\n"
+                "        start += step\n"
+                "    return parts\n\n\n"
+                "def chunk_markdown(\n"
+                "    text: str,\n"
+                "    doc_id: str,\n"
+                "    chunk_size: int = 300,\n"
+                "    overlap: int = 50,\n"
+                ") -> list[dict]:\n"
+                "    if chunk_size <= 0:\n"
+                "        raise ValueError('chunk_size must be > 0')\n"
+                "    if overlap < 0 or overlap >= chunk_size:\n"
+                "        raise ValueError('overlap must satisfy 0 <= overlap < chunk_size')\n"
+                "    if not text or not text.strip():\n"
+                "        return []\n\n"
+                "    header_re = re.compile(r'^(#{1,6})\\s+(.+)$')\n"
+                "    stack: dict[int, str] = {}\n"
+                "    current_section = 'root'\n"
+                "    sections: list[tuple[str, list[str]]] = []\n"
+                "    buf: list[str] = []\n\n"
+                "    for line in text.splitlines():\n"
+                "        m = header_re.match(line.strip())\n"
+                "        if m:\n"
+                "            body = '\\n'.join(buf).strip()\n"
+                "            if body:\n"
+                "                sections.append((current_section, [p.strip() for p in re.split(r'\\n\\s*\\n', body) if p.strip()]))\n"
+                "            buf = []\n"
+                "            level = len(m.group(1))\n"
+                "            title = m.group(2).strip()\n"
+                "            for k in [k for k in stack if k >= level]:\n"
+                "                del stack[k]\n"
+                "            stack[level] = title\n"
+                "            current_section = ' > '.join(stack[k] for k in sorted(stack))\n"
+                "        else:\n"
+                "            buf.append(line)\n\n"
+                "    tail_body = '\\n'.join(buf).strip()\n"
+                "    if tail_body:\n"
+                "        sections.append((current_section, [p.strip() for p in re.split(r'\\n\\s*\\n', tail_body) if p.strip()]))\n\n"
+                "    chunks: list[dict] = []\n"
+                "    for sec_name, paragraphs in sections:\n"
+                "        current = ''\n"
+                "        for para in paragraphs:\n"
+                "            if len(para) > chunk_size:\n"
+                "                if current:\n"
+                "                    chunks.append({'section': sec_name, 'text': current})\n"
+                "                    current = ''\n"
+                "                for piece in _split_long_paragraph(para, chunk_size, overlap):\n"
+                "                    chunks.append({'section': sec_name, 'text': piece})\n"
+                "                continue\n\n"
+                "            candidate = f'{current}\\n\\n{para}' if current else para\n"
+                "            if len(candidate) <= chunk_size:\n"
+                "                current = candidate\n"
+                "            else:\n"
+                "                chunks.append({'section': sec_name, 'text': current})\n"
+                "                tail = current[-overlap:].strip() if overlap > 0 else ''\n"
+                "                if tail and len(f'{tail}\\n\\n{para}') <= chunk_size:\n"
+                "                    current = f'{tail}\\n\\n{para}'\n"
+                "                else:\n"
+                "                    current = para\n"
+                "        if current:\n"
+                "            chunks.append({'section': sec_name, 'text': current})\n\n"
+                "    return [\n"
+                "        {\n"
+                "            'chunk_id': f'{doc_id}#{idx}',\n"
+                "            'doc_id': doc_id,\n"
+                "            'section': c['section'],\n"
+                "            'chunk_index': idx,\n"
+                "            'text': c['text'],\n"
+                "        }\n"
+                "        for idx, c in enumerate(chunks)\n"
+                "    ]\n"
+            ),
+            "test_code": (
+                "import pytest\n"
+                "from solution import chunk_markdown\n\n\n"
+                "def test_preserves_header_hierarchy_and_metadata():\n"
+                "    md = (\n"
+                "        'Intro paragraph.\\n\\n'\n"
+                "        '# Guide\\n\\n'\n"
+                "        'Setup steps.\\n\\n'\n"
+                "        '## Auth\\n\\n'\n"
+                "        'Use API keys.'\n"
+                "    )\n"
+                "    res = chunk_markdown(md, doc_id='manual', chunk_size=200, overlap=20)\n"
+                "    assert [c['section'] for c in res] == ['root', 'Guide', 'Guide > Auth']\n"
+                "    assert res[0]['chunk_id'] == 'manual#0'\n"
+                "    assert res[2]['chunk_index'] == 2\n\n\n"
+                "def test_splits_long_paragraph_with_overlap():\n"
+                "    long_text = '# Big\\n\\n' + ('abcdefghij' * 12)\n"
+                "    res = chunk_markdown(long_text, doc_id='big', chunk_size=50, overlap=10)\n"
+                "    assert len(res) >= 3\n"
+                "    assert all(len(c['text']) <= 50 for c in res)\n"
+                "    assert res[0]['text'][-10:] == res[1]['text'][:10]\n\n\n"
+                "def test_invalid_params_raise():\n"
+                "    with pytest.raises(ValueError):\n"
+                "        chunk_markdown('hi', 'd', chunk_size=0)\n"
+                "    with pytest.raises(ValueError):\n"
+                "        chunk_markdown('hi', 'd', chunk_size=50, overlap=50)\n\n\n"
+                "def test_empty_markdown_returns_empty_list():\n"
+                "    assert chunk_markdown('   \\n\\n  ', 'empty') == []\n"
+            ),
+            "sql_setup": None,
+            "hints": [
+                {"level": 1, "penalty_pct": 15, "title": "Стек заголовков", "content": "Держите словарь `{level: title}`. При встрече заголовка уровня `L` удалите все ключи `>= L` и запишите `stack[L] = title`."},
+                {"level": 2, "penalty_pct": 30, "title": "Нарезка длинного абзаца", "content": "Когда `len(para) > chunk_size`, используйте `step = chunk_size - overlap` и цикл `while start < len(para):`."},
+                {"level": 3, "penalty_pct": 50, "title": "Нумерация чанков", "content": "Сначала соберите пары `(section, text)` по всем секциям, а в конце пронумеруйте `enumerate(chunks)` для `chunk_id` и `chunk_index`."},
+            ],
+        },
+        {
+            "id": "m7-l2-vector-cosine-pgvector",
+            "order": 2,
+            "title": "Dense Vector Math: Cosine Similarity и pgvector <=>",
+            "lesson_type": "python",
+            "xp": 130,
+            "estimated_minutes": 20,
+            "theory_markdown": (
+                "### 20/80: Как работает векторный поиск в `pgvector`\n\n"
+                "Эмбеддинги представляют смысл текста в виде плотного вектора `float` (например, размерности 768 или 1536). "
+                "В PostgreSQL с расширением **pgvector** оператор `<=>` вычисляет **cosine distance**:\n\n"
+                "`cosine_distance(a, b) = 1.0 - cosine_similarity(a, b)`\n\n"
+                "где `cosine_similarity(a, b) = dot(a, b) / (||a|| * ||b||)`. Чем меньше `distance` (ближе к `0.0`), тем ближе смысл.\n"
+                "Знание этой математики на чистом `math` позволяет отлаживать индекс `HNSW`/`IVFFlat` и писать unit-тесты без поднятого Postgres."
+            ),
+            "official_docs": {
+                "title": "pgvector — Cosine Distance (<=>) & HNSW",
+                "url": "https://github.com/pgvector/pgvector#querying",
+                "signature": "SELECT id, 1 - (embedding <=> $1) AS similarity FROM chunks ORDER BY embedding <=> $1 LIMIT 5;",
+                "ru_explanation": "В pgvector индекс `vector_cosine_ops` ускоряет именно оператор `<=>` (меньше = ближе), а `1 - distance` переводит его в привычную схожесть от -1 до 1.",
+            },
+            "notebook_prompt": {
+                "note_number": "M7-02",
+                "title": "Cosine Similarity & pgvector <=>",
+                "what_to_draw": "Два вектора под углом theta, формулу dot/(||a||*||b||) и шкалу pgvector distance: 0.0 (идентично) -> 1.0 (ортогонально) -> 2.0 (противоположно).",
+                "why_it_matters": "Классический вопрос на собеседовании: разница между cosine similarity, dot product и L2 distance.",
+            },
+            "interview_trap": {
+                "question": "Когда `cosine_similarity` и `dot_product` дают одинаковый порядок ранжирования?",
+                "ideal_answer": (
+                    "Когда все векторы L2-нормализованы (`||v|| == 1`). Тогда `dot(a, b) == cosine_similarity(a, b)`, "
+                    "и можно использовать более быстрый inner product (`<#>` в pgvector)."
+                ),
+            },
+            "task_markdown": (
+                "Реализуйте две функции на чистом Python (`math`):\n\n"
+                "1. `cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float`:\n"
+                "   - Если векторы пустые или их длины не совпадают — выбросите `ValueError`.\n"
+                "   - Если норма любого из векторов равна `0.0`, верните `0.0`.\n"
+                "   - Иначе верните `sum(a * b) / (sqrt(sum(a^2)) * sqrt(sum(b^2)))`.\n\n"
+                "2. `pgvector_cosine_search(query_vec: list[float], records: list[dict], top_k: int = 3, min_similarity: float | None = None) -> list[dict]`:\n"
+                "   - Каждый элемент `records`: `{'id': str, 'embedding': list[float], 'content': str}`.\n"
+                "   - Вычислите `similarity` и `distance = 1.0 - similarity`.\n"
+                "   - Отфильтруйте записи с `similarity < min_similarity`, если `min_similarity is not None`.\n"
+                "   - Отсортируйте по возрастанию `distance` (при равенстве — по `id` по возрастанию) и верните до `top_k` словарей вида `{'id': ..., 'content': ..., 'similarity': ..., 'distance': ...}`."
+            ),
+            "starter_code": (
+                "import math\n\n\n"
+                "def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:\n"
+                "    raise NotImplementedError('Implement cosine_similarity')\n\n\n"
+                "def pgvector_cosine_search(\n"
+                "    query_vec: list[float],\n"
+                "    records: list[dict],\n"
+                "    top_k: int = 3,\n"
+                "    min_similarity: float | None = None,\n"
+                ") -> list[dict]:\n"
+                "    raise NotImplementedError('Implement pgvector_cosine_search')\n"
+            ),
+            "reference_solution": (
+                "import math\n\n\n"
+                "def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:\n"
+                "    if not vec_a or len(vec_a) != len(vec_b):\n"
+                "        raise ValueError('Vectors must be non-empty and have equal dimensions')\n"
+                "    norm_a = math.sqrt(sum(x * x for x in vec_a))\n"
+                "    norm_b = math.sqrt(sum(y * y for y in vec_b))\n"
+                "    if norm_a == 0.0 or norm_b == 0.0:\n"
+                "        return 0.0\n"
+                "    dot = sum(a * b for a, b in zip(vec_a, vec_b))\n"
+                "    return dot / (norm_a * norm_b)\n\n\n"
+                "def pgvector_cosine_search(\n"
+                "    query_vec: list[float],\n"
+                "    records: list[dict],\n"
+                "    top_k: int = 3,\n"
+                "    min_similarity: float | None = None,\n"
+                ") -> list[dict]:\n"
+                "    scored: list[dict] = []\n"
+                "    for rec in records:\n"
+                "        sim = cosine_similarity(query_vec, rec['embedding'])\n"
+                "        if min_similarity is not None and sim < min_similarity:\n"
+                "            continue\n"
+                "        scored.append(\n"
+                "            {\n"
+                "                'id': rec['id'],\n"
+                "                'content': rec['content'],\n"
+                "                'similarity': sim,\n"
+                "                'distance': 1.0 - sim,\n"
+                "            }\n"
+                "        )\n"
+                "    scored.sort(key=lambda r: (r['distance'], r['id']))\n"
+                "    return scored[:top_k]\n"
+            ),
+            "test_code": (
+                "import pytest\n"
+                "from solution import cosine_similarity, pgvector_cosine_search\n\n\n"
+                "def test_cosine_similarity_identical_orthogonal_opposite():\n"
+                "    assert cosine_similarity([1.0, 2.0], [2.0, 4.0]) == pytest.approx(1.0)\n"
+                "    assert cosine_similarity([1.0, 0.0], [0.0, 1.0]) == pytest.approx(0.0)\n"
+                "    assert cosine_similarity([1.0, 0.0], [-1.0, 0.0]) == pytest.approx(-1.0)\n"
+                "    assert cosine_similarity([0.0, 0.0], [1.0, 1.0]) == 0.0\n\n\n"
+                "def test_cosine_similarity_dimension_mismatch_raises():\n"
+                "    with pytest.raises(ValueError):\n"
+                "        cosine_similarity([1.0, 2.0], [1.0])\n"
+                "    with pytest.raises(ValueError):\n"
+                "        cosine_similarity([], [])\n\n\n"
+                "def test_pgvector_cosine_search_ordering_and_threshold():\n"
+                "    records = [\n"
+                "        {'id': 'd1', 'embedding': [0.0, 1.0], 'content': 'orthogonal'},\n"
+                "        {'id': 'd2', 'embedding': [1.0, 0.0], 'content': 'exact'},\n"
+                "        {'id': 'd3', 'embedding': [0.8, 0.6], 'content': 'close'},\n"
+                "    ]\n"
+                "    res = pgvector_cosine_search([1.0, 0.0], records, top_k=2, min_similarity=0.5)\n"
+                "    assert [r['id'] for r in res] == ['d2', 'd3']\n"
+                "    assert res[0]['distance'] == pytest.approx(0.0)\n"
+                "    assert res[1]['similarity'] == pytest.approx(0.8)\n\n\n"
+                "def test_pgvector_search_tie_breaks_by_id():\n"
+                "    records = [\n"
+                "        {'id': 'b', 'embedding': [1.0, 0.0], 'content': 'B'},\n"
+                "        {'id': 'a', 'embedding': [1.0, 0.0], 'content': 'A'},\n"
+                "    ]\n"
+                "    res = pgvector_cosine_search([1.0, 0.0], records, top_k=2)\n"
+                "    assert [r['id'] for r in res] == ['a', 'b']\n"
+            ),
+            "sql_setup": None,
+            "hints": [
+                {"level": 1, "penalty_pct": 15, "title": "Защита от деления на ноль", "content": "Если `norm_a == 0.0` или `norm_b == 0.0`, сразу верните `0.0` до деления."},
+                {"level": 2, "penalty_pct": 30, "title": "Сортировка как в pgvector", "content": "Сортируйте по ключу `(r['distance'], r['id'])`, где `distance = 1.0 - similarity`."},
+                {"level": 3, "penalty_pct": 50, "title": "Фильтр порога", "content": "Проверку `if min_similarity is not None and sim < min_similarity: continue` выполняйте до добавления в список."},
+            ],
+        },
+        {
+            "id": "m7-l3-reciprocal-rank-fusion",
+            "order": 3,
+            "title": "Hybrid Search: Sparse + Dense и Reciprocal Rank Fusion (RRF)",
+            "lesson_type": "python",
+            "xp": 140,
+            "estimated_minutes": 25,
+            "theory_markdown": (
+                "### 20/80: Зачем объединять BM25 и Vector Search через RRF\n\n"
+                "Векторный поиск отлично ловит синонимы (*'как продлить подписку'* -> *'billing renewal'*), но промахивается по точным кодам ошибок (`ERR_409_CONFLICT`, `CVE-2026-101`, артикулам).\n"
+                "Лексический поиск (**BM25 / PostgreSQL `tsvector`**) идеально ищет точные токены, но не понимает перефразировки.\n\n"
+                "**Reciprocal Rank Fusion (RRF)** — золотой стандарт слияния разнородных ранжирований (у них несовместимые шкалы score!):\n\n"
+                "`RRF_score(d) = sum_{r in rankings} 1 / (k + rank_r(d))`, где `k = 60` (сглаживание) и `rank` начинается с `1`.\n\n"
+                "Документ, попавший в топ сразу обоих поисков, получает максимальный суммарный балл."
+            ),
+            "official_docs": {
+                "title": "Reciprocal Rank Fusion (Cormack et al.) & Hybrid Search",
+                "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/rrf.html",
+                "signature": "score = sum(1.0 / (k + rank) for rank in ranks_1_based), k=60",
+                "ru_explanation": "RRF использует только порядковые ранги (1, 2, 3...), поэтому не нужно нормализовать косинусную близость [0..1] с неограниченным BM25 score.",
+            },
+            "notebook_prompt": {
+                "note_number": "M7-03",
+                "title": "Reciprocal Rank Fusion (RRF)",
+                "what_to_draw": "Два списка [Dense Rank] и [BM25 Rank] -> Формула 1/(60+rank) -> Объединённый Top-K рейтинг.",
+                "why_it_matters": "Гибридный поиск с RRF в среднем поднимает recall@5 на 15–25% по сравнению с чистым vector search.",
+            },
+            "interview_trap": {
+                "question": "Почему нельзя просто сложить `bm25_score + cosine_similarity` без RRF?",
+                "ideal_answer": (
+                    "У BM25 и cosine similarity разные распределения и диапазоны: BM25 не ограничен сверху (может быть 12.5), "
+                    "а cosine лежит в [-1, 1]. Простое сложение сделает BM25 доминирующим; RRF зависит только от позиций (ranks)."
+                ),
+            },
+            "task_markdown": (
+                "Реализуйте две функции:\n\n"
+                "1. `keyword_search(query: str, docs: list[dict], top_k: int = 5) -> list[dict]`:\n"
+                "   - Токенизируйте текст через `re.findall(r'\\w+', text.lower())`.\n"
+                "   - Для каждого уникального токена запроса `t` посчитайте `df` (в скольких документах из `docs` встречается `t`) и `idf = 1.0 + math.log((N + 1) / (df + 1))` (где `N = len(docs)`).\n"
+                "   - Балл документа `doc` (`{'id': str, 'content': str}`): сумма по уникальным токенам запроса `tf * idf`, где `tf` — число вхождений токена в токены `doc['content']`.\n"
+                "   - Исключите документы с `score <= 0`, отсортируйте по убыванию `score` (при равенстве — `id` по возрастанию) и верните до `top_k` словарей `{'id': doc['id'], 'score': score}`.\n\n"
+                "2. `reciprocal_rank_fusion(ranked_lists: list[list[str]], k: int = 60, top_n: int | None = None) -> list[dict]`:\n"
+                "   - `ranked_lists` — список ранжированных списков `doc_id` (1-based `rank = 1, 2, ...`).\n"
+                "   - Если один `doc_id` встретился в одном списке повторно, учитывается только его первый (наилучший) ранг.\n"
+                "   - Накапливает `1.0 / (k + rank)` для каждого `doc_id`.\n"
+                "   - Возвращает список `{'id': doc_id, 'rrf_score': score}`, отсортированный по убыванию `rrf_score` (при равенстве — `id` по возрастанию), обрезанный до `top_n` (если задано)."
+            ),
+            "starter_code": (
+                "import math\n"
+                "import re\n\n\n"
+                "def keyword_search(query: str, docs: list[dict], top_k: int = 5) -> list[dict]:\n"
+                "    raise NotImplementedError('Implement keyword_search')\n\n\n"
+                "def reciprocal_rank_fusion(\n"
+                "    ranked_lists: list[list[str]],\n"
+                "    k: int = 60,\n"
+                "    top_n: int | None = None,\n"
+                ") -> list[dict]:\n"
+                "    raise NotImplementedError('Implement reciprocal_rank_fusion')\n"
+            ),
+            "reference_solution": (
+                "import math\n"
+                "import re\n\n\n"
+                "def _tokenize(text: str) -> list[str]:\n"
+                "    return re.findall(r'\\w+', text.lower())\n\n\n"
+                "def keyword_search(query: str, docs: list[dict], top_k: int = 5) -> list[dict]:\n"
+                "    q_tokens = set(_tokenize(query))\n"
+                "    if not q_tokens or not docs:\n"
+                "        return []\n\n"
+                "    n_docs = len(docs)\n"
+                "    doc_tokens_list = [_tokenize(d.get('content', '')) for d in docs]\n"
+                "    df = {t: sum(1 for toks in doc_tokens_list if t in toks) for t in q_tokens}\n\n"
+                "    results: list[dict] = []\n"
+                "    for doc, toks in zip(docs, doc_tokens_list):\n"
+                "        score = 0.0\n"
+                "        for t in q_tokens:\n"
+                "            tf = toks.count(t)\n"
+                "            if tf > 0:\n"
+                "                idf = 1.0 + math.log((n_docs + 1) / (df[t] + 1))\n"
+                "                score += tf * idf\n"
+                "        if score > 0.0:\n"
+                "            results.append({'id': doc['id'], 'score': score})\n\n"
+                "    results.sort(key=lambda r: (-r['score'], r['id']))\n"
+                "    return results[:top_k]\n\n\n"
+                "def reciprocal_rank_fusion(\n"
+                "    ranked_lists: list[list[str]],\n"
+                "    k: int = 60,\n"
+                "    top_n: int | None = None,\n"
+                ") -> list[dict]:\n"
+                "    if k < 0:\n"
+                "        raise ValueError('k must be >= 0')\n"
+                "    scores: dict[str, float] = {}\n"
+                "    for rlist in ranked_lists:\n"
+                "        seen: set[str] = set()\n"
+                "        for rank_idx, doc_id in enumerate(rlist, start=1):\n"
+                "            if doc_id in seen:\n"
+                "                continue\n"
+                "            seen.add(doc_id)\n"
+                "            scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k + rank_idx)\n\n"
+                "    fused = [{'id': doc_id, 'rrf_score': sc} for doc_id, sc in scores.items()]\n"
+                "    fused.sort(key=lambda r: (-r['rrf_score'], r['id']))\n"
+                "    return fused[:top_n] if top_n is not None else fused\n"
+            ),
+            "test_code": (
+                "import pytest\n"
+                "from solution import keyword_search, reciprocal_rank_fusion\n\n\n"
+                "def test_keyword_search_idf_prefers_rare_exact_match():\n"
+                "    docs = [\n"
+                "        {'id': 'd1', 'content': 'server error happened during login'},\n"
+                "        {'id': 'd2', 'content': 'server error ERR_409_CONFLICT in payment'},\n"
+                "        {'id': 'd3', 'content': 'server ok'},\n"
+                "    ]\n"
+                "    res = keyword_search('server ERR_409_CONFLICT', docs, top_k=2)\n"
+                "    assert res[0]['id'] == 'd2'\n"
+                "    assert res[0]['score'] > res[1]['score']\n\n\n"
+                "def test_rrf_boosts_documents_in_both_lists():\n"
+                "    dense = ['d1', 'd2', 'd3']\n"
+                "    sparse = ['d3', 'd1', 'd4']\n"
+                "    fused = reciprocal_rank_fusion([dense, sparse], k=60)\n"
+                "    # d1: 1/61 + 1/62, d3: 1/63 + 1/61 -> d1 > d3 > d2 > d4\n"
+                "    assert [x['id'] for x in fused] == ['d1', 'd3', 'd2', 'd4']\n"
+                "    assert fused[0]['rrf_score'] == pytest.approx(1 / 61 + 1 / 62)\n\n\n"
+                "def test_rrf_deduplicates_within_single_list_and_top_n():\n"
+                "    fused = reciprocal_rank_fusion([['a', 'a', 'b']], k=60, top_n=1)\n"
+                "    assert len(fused) == 1\n"
+                "    assert fused[0]['id'] == 'a'\n"
+                "    assert fused[0]['rrf_score'] == pytest.approx(1 / 61)\n\n\n"
+                "def test_keyword_search_empty_or_no_match():\n"
+                "    docs = [{'id': 'd1', 'content': 'alpha beta'}]\n"
+                "    assert keyword_search('gamma', docs) == []\n"
+                "    assert keyword_search('', docs) == []\n"
+            ),
+            "sql_setup": None,
+            "hints": [
+                {"level": 1, "penalty_pct": 15, "title": "Учёт повторов в одном списке", "content": "Внутри цикла по каждому списку держите `seen: set[str]`, чтобы `doc_id` не получил двойной вклад из одного списка."},
+                {"level": 2, "penalty_pct": 30, "title": "Нумерация с единицы", "content": "Используйте `enumerate(rlist, start=1)` для вычисления `1.0 / (k + rank)`."},
+                {"level": 3, "penalty_pct": 50, "title": "Детерминированная сортировка", "content": "Сортируйте по `(-item['rrf_score'], item['id'])` — это гарантирует стабильный порядок при равных баллах."},
+            ],
+        },
+        {
+            "id": "m7-l4-rerank-dedup",
+            "order": 4,
+            "title": "Cross-Encoder Reranking, порог релевантности и дедупликация",
+            "lesson_type": "python",
+            "xp": 150,
+            "estimated_minutes": 25,
+            "theory_markdown": (
+                "### 20/80: Второй этап RAG — Reranking и очистка шума\n\n"
+                "Bi-encoder (обычный embedding) кодирует запрос и документ **по отдельности**, поэтому быстр, но груб. "
+                "**Cross-Encoder Reranker** берёт топ-20 кандидатов после RRF и оценивает пару `(query, chunk)` совместно, давая точный score релевантности.\n\n"
+                "Но после reranking остаются две проблемы:\n"
+                "1. **Low-signal noise**: если в базе вообще нет ответа, топ-5 всё равно вернётся — нужен отсекающий порог `min_score`.\n"
+                "2. **Overlapping neighbors**: из-за `overlap` или копипаста в документации соседние чанки часто дублируют друг друга — нужна дедупликация (например, по токенному **Jaccard similarity**)."
+            ),
+            "official_docs": {
+                "title": "Two-Stage Retrieval: Bi-Encoder + Cross-Encoder Reranking",
+                "url": "https://www.sbert.net/examples/applications/retrieve_rerank/README.html",
+                "signature": "rerank_and_filter(query, candidates, scorer_fn, min_score=0.35, similarity_threshold=0.8, top_k=5)",
+                "ru_explanation": "Двухэтапный поиск (Retrieve 20–50 -> Rerank & Deduplicate to Top-5) экономит токены контекста и снижает вероятность отвлечения модели шумом.",
+            },
+            "notebook_prompt": {
+                "note_number": "M7-04",
+                "title": "Two-Stage Retrieval & Dedup",
+                "what_to_draw": "Воронку: Top-50 RRF -> Cross-Encoder Scorer -> Threshold Filter (>= min_score) -> Jaccard Dedup -> Top-5 Clean Context.",
+                "why_it_matters": "Передача дублей или нерелевантного мусора в промпт вызывает эффект 'Lost in the Middle' и увеличивает стоимость.",
+            },
+            "interview_trap": {
+                "question": "Почему Cross-Encoder не используют для поиска по всей базе из 1 миллиона чанков?",
+                "ideal_answer": (
+                    "Cross-Encoder требует прогона пары `(query, chunk)` через трансформер в реальном времени (нельзя предвычислить вектор чанка заранее). "
+                    "Это O(N) тяжёлых инференсов на каждый запрос, поэтому его ставят только поверх быстрого Top-20..50 Bi-encoder / RRF отбора."
+                ),
+            },
+            "task_markdown": (
+                "Реализуйте `rerank_and_filter`:\n\n"
+                "```python\n"
+                "def rerank_and_filter(\n"
+                "    query: str,\n"
+                "    candidates: list[dict],\n"
+                "    scorer_fn: Callable[[str, str], float],\n"
+                "    min_score: float = 0.35,\n"
+                "    similarity_threshold: float = 0.8,\n"
+                "    top_k: int = 5,\n"
+                ") -> list[dict]:\n"
+                "```\n\n"
+                "**Правила:**\n"
+                "1. Для каждого кандидата `{'id': str, 'content': str, ...}` вычислите `score = float(scorer_fn(query, c['content']))`.\n"
+                "2. Отбросьте кандидатов, у которых `score < min_score`.\n"
+                "3. Отсортируйте оставшихся по убыванию `score` (при равенстве — по `id` по возрастанию).\n"
+                "4. Идите по отсортированному списку и добавляйте кандидата в результат, если его **Jaccard similarity** по множеству слов (`re.findall(r'\\w+', content.lower())`) со **всеми уже принятыми** кандидатами строго меньше `similarity_threshold`.\n"
+                "   - Если оба множества слов пустые, Jaccard = `1.0`.\n"
+                "5. Для каждого принятого кандидата верните копию словаря с добавленным полем `'rerank_score': score`, не более `top_k` штук."
+            ),
+            "starter_code": (
+                "import re\n"
+                "from typing import Callable\n\n\n"
+                "def rerank_and_filter(\n"
+                "    query: str,\n"
+                "    candidates: list[dict],\n"
+                "    scorer_fn: Callable[[str, str], float],\n"
+                "    min_score: float = 0.35,\n"
+                "    similarity_threshold: float = 0.8,\n"
+                "    top_k: int = 5,\n"
+                ") -> list[dict]:\n"
+                "    raise NotImplementedError('Implement rerank_and_filter')\n"
+            ),
+            "reference_solution": (
+                "import re\n"
+                "from typing import Callable\n\n\n"
+                "def _word_set(text: str) -> set[str]:\n"
+                "    return set(re.findall(r'\\w+', text.lower()))\n\n\n"
+                "def _jaccard(a: set[str], b: set[str]) -> float:\n"
+                "    if not a and not b:\n"
+                "        return 1.0\n"
+                "    union = a | b\n"
+                "    return len(a & b) / len(union) if union else 0.0\n\n\n"
+                "def rerank_and_filter(\n"
+                "    query: str,\n"
+                "    candidates: list[dict],\n"
+                "    scorer_fn: Callable[[str, str], float],\n"
+                "    min_score: float = 0.35,\n"
+                "    similarity_threshold: float = 0.8,\n"
+                "    top_k: int = 5,\n"
+                ") -> list[dict]:\n"
+                "    scored: list[tuple[float, str, dict]] = []\n"
+                "    for c in candidates:\n"
+                "        score = float(scorer_fn(query, c.get('content', '')))\n"
+                "        if score >= min_score:\n"
+                "            item = dict(c)\n"
+                "            item['rerank_score'] = score\n"
+                "            scored.append((score, str(c.get('id', '')), item))\n\n"
+                "    scored.sort(key=lambda x: (-x[0], x[1]))\n\n"
+                "    accepted: list[dict] = []\n"
+                "    accepted_tokens: list[set[str]] = []\n"
+                "    for _, _, item in scored:\n"
+                "        if len(accepted) >= top_k:\n"
+                "            break\n"
+                "        toks = _word_set(item.get('content', ''))\n"
+                "        if any(_jaccard(toks, prev) >= similarity_threshold for prev in accepted_tokens):\n"
+                "            continue\n"
+                "        accepted.append(item)\n"
+                "        accepted_tokens.append(toks)\n\n"
+                "    return accepted\n"
+            ),
+            "test_code": (
+                "from solution import rerank_and_filter\n\n\n"
+                "def test_filters_below_threshold_and_sorts():\n"
+                "    cands = [\n"
+                "        {'id': 'c1', 'content': 'noise text'},\n"
+                "        {'id': 'c2', 'content': 'exact postgres answer'},\n"
+                "        {'id': 'c3', 'content': 'partial postgres hint'},\n"
+                "    ]\n"
+                "    scores = {'noise text': 0.2, 'exact postgres answer': 0.92, 'partial postgres hint': 0.6}\n"
+                "    res = rerank_and_filter('postgres', cands, lambda q, t: scores[t], min_score=0.5, top_k=5)\n"
+                "    assert [r['id'] for r in res] == ['c2', 'c3']\n"
+                "    assert res[0]['rerank_score'] == 0.92\n\n\n"
+                "def test_deduplicates_near_identical_chunks():\n"
+                "    cands = [\n"
+                "        {'id': 'c1', 'content': 'pgvector supports hnsw and ivfflat indexes'},\n"
+                "        {'id': 'c2', 'content': 'pgvector supports hnsw and ivfflat index'},\n"
+                "        {'id': 'c3', 'content': 'completely different redis cache topic'},\n"
+                "    ]\n"
+                "    scores = {cands[0]['content']: 0.95, cands[1]['content']: 0.90, cands[2]['content']: 0.70}\n"
+                "    res = rerank_and_filter('q', cands, lambda q, t: scores[t], min_score=0.3, similarity_threshold=0.7, top_k=5)\n"
+                "    assert [r['id'] for r in res] == ['c1', 'c3']\n\n\n"
+                "def test_respects_top_k_and_does_not_mutate_input():\n"
+                "    cands = [\n"
+                "        {'id': 'a', 'content': 'alpha one'},\n"
+                "        {'id': 'b', 'content': 'beta two'},\n"
+                "        {'id': 'c', 'content': 'gamma three'},\n"
+                "    ]\n"
+                "    res = rerank_and_filter('q', cands, lambda q, t: 0.8, min_score=0.5, top_k=2)\n"
+                "    assert len(res) == 2\n"
+                "    assert 'rerank_score' not in cands[0]\n\n\n"
+                "def test_empty_or_all_filtered_out():\n"
+                "    assert rerank_and_filter('q', [{'id': '1', 'content': 'low'}], lambda q, t: 0.1, min_score=0.5) == []\n"
+            ),
+            "sql_setup": None,
+            "hints": [
+                {"level": 1, "penalty_pct": 15, "title": "Сначала оценка и фильтр", "content": "Соберите кандидатов с `score >= min_score` и отсортируйте по `(-score, id)` до дедупликации, чтобы выживали лучшие версии."},
+                {"level": 2, "penalty_pct": 30, "title": "Коэффициент Жаккара", "content": "`jaccard = len(a & b) / len(a | b)`. Если `jaccard >= similarity_threshold`, пропускайте дубль."},
+                {"level": 3, "penalty_pct": 50, "title": "Сохранение копии", "content": "Создавайте `dict(c)` перед добавлением `'rerank_score'`, чтобы не мутировать входные словари."},
+            ],
+        },
+        {
+            "id": "m7-l5-grounded-citations",
+            "order": 5,
+            "title": "Grounded RAG Prompt Assembler и Citation Verifier",
+            "lesson_type": "python",
+            "xp": 160,
+            "estimated_minutes": 30,
+            "theory_markdown": (
+                "### 20/80: Защита от галлюцинаций в ответах RAG\n\n"
+                "Даже с идеальным retriever'ом LLM может додумать факт из предобучения и поставить фейковую ссылку `[doc99]` или ответить уверенно при пустом контексте.\n\n"
+                "Production-паттерн **Grounded RAG**:\n"
+                "1. **Assembler (`build_grounded_prompt`)**: нумерует каждый чанк тегом `[doc_id]` в пределах бюджета символов и явно инструктирует модель отвечать *только* по источникам, иначе говорить `'I don't know'`.\n"
+                "2. **Post-check (`verify_citations`)**: парсит все `[id]` из ответа модели, сверяет с белым списком `allowed_doc_ids` и отлавливает `hallucinated_citations` (выдуманные ID) или ответы без каких-либо ссылок/отказа."
+            ),
+            "official_docs": {
+                "title": "Grounded Generation & Attribution Verification",
+                "url": "https://ai.google.dev/gemini-api/docs/grounding",
+                "signature": "verify_citations(answer, allowed_doc_ids) -> {is_grounded, valid_citations, hallucinated_citations}",
+                "ru_explanation": "Детерминированная проверка цитат после генерации не даёт пользователю увидеть выдуманные источники и служит сигналом для fallback/retry.",
+            },
+            "notebook_prompt": {
+                "note_number": "M7-05",
+                "title": "Grounded Prompt & Citation Verifier",
+                "what_to_draw": "Поток: Top-K Chunks -> Prompt [id] blocks -> LLM Answer -> Regex [id] Extractor -> Diff vs allowed_ids -> [Pass | Block Hallucination].",
+                "why_it_matters": "В корпоративном AI (legal, fintech, medical) непроверенная ссылка хуже, чем честный отказ.",
+            },
+            "interview_trap": {
+                "question": "Если модель поставила валидный `[doc1]`, гарантирует ли это 100% правдивость текста перед ссылкой?",
+                "ideal_answer": (
+                    "Нет! Regex-верификатор проверяет только существование ID источника (отсутствие выдуманных ссылок). "
+                    "Семантическую верность (faithfulness) проверяют отдельным LLM-as-a-Judge или NLI-классификатором (тема M8)."
+                ),
+            },
+            "task_markdown": (
+                "Реализуйте две функции:\n\n"
+                "1. `build_grounded_prompt(query: str, chunks: list[dict], max_context_chars: int = 2000) -> str`:\n"
+                "   - Каждый чанк имеет `id` и `content` (или `text`). Формат блока: `f\"[{chunk['id']}] {body}\"`. \n"
+                "   - Добавляйте блоки через `'\\n\\n'`, пока длина итогового контекста `<= max_context_chars`.\n"
+                "   - Включите инструкцию цитировать источники в формате `[doc_id]` и отвечать `\"I don't know\"` при нехватке данных, сам контекст и вопрос `query`.\n\n"
+                "2. `verify_citations(answer: str, allowed_doc_ids: set[str] | list[str]) -> dict`:\n"
+                "   - Извлеките все ссылки формата `r'\\[([A-Za-z0-9_.:-]+)\\]'` в порядке появления (без дубликатов).\n"
+                "   - Разделите на `valid_citations` (есть в `allowed_doc_ids`) и `hallucinated_citations` (нет в `allowed_doc_ids`).\n"
+                "   - `abstained = (\"i don't know\" in answer.lower()) or (\"не знаю\" in answer.lower())`.\n"
+                "   - `is_grounded = (len(hallucinated_citations) == 0) and (len(valid_citations) > 0 or abstained)`.\n"
+                "   - Верните `{'is_grounded': bool, 'valid_citations': list[str], 'hallucinated_citations': list[str], 'abstained': bool}`."
+            ),
+            "starter_code": (
+                "import re\n"
+                "from typing import Iterable\n\n\n"
+                "def build_grounded_prompt(\n"
+                "    query: str,\n"
+                "    chunks: list[dict],\n"
+                "    max_context_chars: int = 2000,\n"
+                ") -> str:\n"
+                "    raise NotImplementedError('Implement build_grounded_prompt')\n\n\n"
+                "def verify_citations(answer: str, allowed_doc_ids: Iterable[str]) -> dict:\n"
+                "    raise NotImplementedError('Implement verify_citations')\n"
+            ),
+            "reference_solution": (
+                "import re\n"
+                "from typing import Iterable\n\n\n"
+                "def build_grounded_prompt(\n"
+                "    query: str,\n"
+                "    chunks: list[dict],\n"
+                "    max_context_chars: int = 2000,\n"
+                ") -> str:\n"
+                "    blocks: list[str] = []\n"
+                "    used_chars = 0\n"
+                "    for c in chunks:\n"
+                "        body = c.get('content') if 'content' in c else c.get('text', '')\n"
+                "        block = f\"[{c['id']}] {body}\"\n"
+                "        sep = 2 if blocks else 0\n"
+                "        if used_chars + sep + len(block) > max_context_chars:\n"
+                "            break\n"
+                "        blocks.append(block)\n"
+                "        used_chars += sep + len(block)\n\n"
+                "    context = '\\n\\n'.join(blocks) if blocks else '(no context provided)'\n"
+                "    return (\n"
+                "        'Answer the question using ONLY the context below. '\n"
+                "        'Cite sources using [doc_id]. If the context is insufficient, say \"I don\\'t know\".\\n\\n'\n"
+                "        f'Context:\\n{context}\\n\\n'\n"
+                "        f'Question: {query}'\n"
+                "    )\n\n\n"
+                "def verify_citations(answer: str, allowed_doc_ids: Iterable[str]) -> dict:\n"
+                "    allowed = set(allowed_doc_ids)\n"
+                "    found = re.findall(r'\\[([A-Za-z0-9_.:-]+)\\]', answer)\n"
+                "    valid: list[str] = []\n"
+                "    hallucinated: list[str] = []\n"
+                "    seen: set[str] = set()\n"
+                "    for cid in found:\n"
+                "        if cid in seen:\n"
+                "            continue\n"
+                "        seen.add(cid)\n"
+                "        if cid in allowed:\n"
+                "            valid.append(cid)\n"
+                "        else:\n"
+                "            hallucinated.append(cid)\n\n"
+                "    lower = answer.lower()\n"
+                "    abstained = (\"i don't know\" in lower) or ('не знаю' in lower)\n"
+                "    is_grounded = (len(hallucinated) == 0) and (len(valid) > 0 or abstained)\n"
+                "    return {\n"
+                "        'is_grounded': is_grounded,\n"
+                "        'valid_citations': valid,\n"
+                "        'hallucinated_citations': hallucinated,\n"
+                "        'abstained': abstained,\n"
+                "    }\n"
+            ),
+            "test_code": (
+                "from solution import build_grounded_prompt, verify_citations\n\n\n"
+                "def test_build_grounded_prompt_respects_budget():\n"
+                "    chunks = [\n"
+                "        {'id': 'doc1', 'content': 'Short fact.'},\n"
+                "        {'id': 'doc2', 'content': 'X' * 500},\n"
+                "    ]\n"
+                "    prompt = build_grounded_prompt('What?', chunks, max_context_chars=40)\n"
+                "    assert '[doc1] Short fact.' in prompt\n"
+                "    assert '[doc2]' not in prompt\n"
+                "    assert 'Question: What?' in prompt\n\n\n"
+                "def test_verify_citations_valid_and_deduplicated():\n"
+                "    res = verify_citations('Fact [doc1] confirmed by [doc2] and [doc1].', {'doc1', 'doc2'})\n"
+                "    assert res['is_grounded'] is True\n"
+                "    assert res['valid_citations'] == ['doc1', 'doc2']\n"
+                "    assert res['hallucinated_citations'] == []\n\n\n"
+                "def test_verify_citations_catches_hallucination():\n"
+                "    res = verify_citations('According to [doc1] and [fake-99].', ['doc1'])\n"
+                "    assert res['is_grounded'] is False\n"
+                "    assert res['hallucinated_citations'] == ['fake-99']\n\n\n"
+                "def test_verify_citations_ungrounded_vs_abstention():\n"
+                "    no_cite = verify_citations('The answer is 42.', {'doc1'})\n"
+                "    assert no_cite['is_grounded'] is False\n"
+                "    abstain = verify_citations(\"I don't know based on the provided context.\", {'doc1'})\n"
+                "    assert abstain['is_grounded'] is True\n"
+                "    assert abstain['abstained'] is True\n"
+            ),
+            "sql_setup": None,
+            "hints": [
+                {"level": 1, "penalty_pct": 15, "title": "Бюджет контекста", "content": "Учитывайте разделитель `'\\n\\n'` (+2 символа), когда проверяете `used_chars + sep + len(block) <= max_context_chars`."},
+                {"level": 2, "penalty_pct": 30, "title": "Регулярка для цитат", "content": "`re.findall(r'\\[([A-Za-z0-9_.:-]+)\\]', answer)` вернёт список всех ID внутри квадратных скобок."},
+                {"level": 3, "penalty_pct": 50, "title": "Условие grounded", "content": "Ответ считается grounded только если `hallucinated` пуст и при этом есть хотя бы одна валидная цитата ИЛИ явный отказ (`I don't know` / `не знаю`)."},
+            ],
+        },
+    ],
+}
