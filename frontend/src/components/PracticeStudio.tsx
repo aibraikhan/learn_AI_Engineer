@@ -25,6 +25,7 @@ import { api } from '../api/client';
 import type { ResolvedColorScheme } from '../hooks/useColorScheme';
 import type {
   AIMode,
+  DifficultyLevel,
   LessonDetail,
   RunResult,
   UserProfile,
@@ -49,6 +50,12 @@ const HINT_PENALTIES = [
   { level: 2, pct: 30, label: 'Уровень 2: Структура', desc: 'Сигнатура и ключевые шаги (-30% XP)' },
   { level: 3, pct: 50, label: 'Уровень 3: Почти код', desc: 'Детальный план реализации (-50% XP)' },
 ];
+
+const DIFFICULTY_LABELS: Record<DifficultyLevel, string> = {
+  beginner: 'Базовый',
+  intermediate: 'Средний',
+  advanced: 'Продвинутый',
+};
 
 export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   lessonId,
@@ -89,7 +96,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const [resettingCleanSlate, setResettingCleanSlate] = useState(false);
   const [copiedSolution, setCopiedSolution] = useState(false);
 
-  // AI Playground state (M6-M8)
+  // AI Playground state (M8-M10)
   const [sysPrompt, setSysPrompt] = useState(
     'Ты опытный AI-инженер. Отвечай кратко, структурированно и строго по фактам.',
   );
@@ -114,9 +121,12 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
   const monacoThemeName = resolvedScheme === 'dark' ? 'forge-calm-dark' : 'forge-calm-light';
 
-  const isM6Plus = useMemo(() => {
+  const isAiPlaygroundModule = useMemo(() => {
     if (!lesson) return false;
-    return ['M6', 'M7', 'M8'].includes(lesson.module_code.toUpperCase());
+    if (lesson.ai_setup_required !== undefined && lesson.ai_setup_required !== null) {
+      return Boolean(lesson.ai_setup_required && lesson.ai_setup_required !== 'none');
+    }
+    return ['M8', 'M9', 'M10'].includes(lesson.module_code.toUpperCase());
   }, [lesson]);
 
   // Keep Monaco synced with light/dark theme switches
@@ -443,9 +453,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     lesson.unlocked_hints.length === 0 && !lesson.solution_unlocked;
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col bg-[var(--bg-canvas)] lg:h-[calc(100vh-58px)]">
+    <div className="flex flex-1 min-h-0 flex-col bg-[var(--bg-canvas)] lg:flex-none lg:h-[calc(100vh-58px)] lg:overflow-hidden">
       {/* Studio Sub-header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 sm:px-6 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 sm:px-6 py-2.5">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -465,7 +475,12 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           </h1>
         </div>
 
-        <div className="flex items-center gap-3 text-[0.8125rem] text-[var(--text-secondary)] tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-[0.8125rem] text-[var(--text-secondary)] tabular-nums">
+          {lesson.difficulty && DIFFICULTY_LABELS[lesson.difficulty] && (
+            <span className="text-[var(--text-muted)]">
+              {DIFFICULTY_LABELS[lesson.difficulty]}
+            </span>
+          )}
           <span>
             {isPureBrainEligible
               ? `Pure Brain x${lesson.max_xp_multiplier.toFixed(1)}`
@@ -508,11 +523,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       </div>
 
       {/* 3-Pane Split Layout */}
-      <div className="flex flex-1 min-h-0 flex-col lg:flex-row">
+      <div className="flex flex-1 min-h-0 flex-col lg:flex-row lg:overflow-hidden">
         {/* LEFT PANE: Theory, Official Docs, Notebook, Interview */}
-        <div className="flex w-full lg:w-[44%] flex-col border-b lg:border-b-0 lg:border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] min-h-0">
+        <div className="flex w-full lg:w-[44%] flex-col border-b lg:border-b-0 lg:border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] min-h-0 lg:overflow-hidden">
           {/* Underline Tabs */}
-          <div className="flex items-center gap-5 border-b border-[var(--border-subtle)] px-5">
+          <div className="flex shrink-0 items-center gap-5 border-b border-[var(--border-subtle)] px-5">
             <button
               type="button"
               onClick={() => setLeftTab('lesson')}
@@ -552,7 +567,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           </div>
 
           {/* Left Body (Whitespace & Hairline separated, zero nested boxes) */}
-          <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-6">
             {leftTab === 'lesson' && (
               <>
                 <section>
@@ -561,6 +576,18 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   </h2>
                   <MarkdownView content={lesson.theory_markdown} />
                 </section>
+
+                {lesson.worked_example_markdown && lesson.worked_example_markdown.trim() !== '' && (
+                  <>
+                    <hr className="border-[var(--border-subtle)]" />
+                    <section>
+                      <h2 className="mb-2 text-[1.125rem] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                        Разобранный пример (вход → шаги → вывод)
+                      </h2>
+                      <MarkdownView content={lesson.worked_example_markdown} />
+                    </section>
+                  </>
+                )}
 
                 {lesson.official_docs && (
                   <>
@@ -737,10 +764,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         </div>
 
         {/* RIGHT PANE: Top (Monaco Editor) + Bottom (Tests, Hints, Solution, AI Playground) */}
-        <div className="flex flex-1 flex-col min-h-0 min-w-0 bg-[var(--bg-surface)]">
+        <div className="flex flex-1 flex-col min-h-0 min-w-0 bg-[var(--bg-surface)] lg:overflow-hidden">
           {/* Clean Slate Banner */}
           {lesson.clean_slate_required && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-2 text-[0.8125rem]">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-2 text-[0.8125rem]">
               <div className="flex items-center gap-2 text-[var(--warning-text)]">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>
@@ -764,7 +791,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           )}
 
           {/* Editor Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2">
             <div className="flex items-center gap-3 text-[0.8125rem]">
               <span className="font-mono font-medium text-[var(--text-primary)]">
                 {lesson.lesson_type === 'sql' ? 'query.sql' : 'solution.py'}
@@ -820,7 +847,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           </div>
 
           {/* RIGHT TOP: Monaco Editor */}
-          <div className="h-[300px] lg:h-[52%] min-h-[220px] border-b border-[var(--border-subtle)]">
+          <div className="h-[300px] lg:h-[46%] lg:shrink-0 min-h-[220px] border-b border-[var(--border-subtle)]">
             <Editor
               height="100%"
               language={lesson.lesson_type === 'sql' ? 'sql' : 'python'}
@@ -850,9 +877,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           </div>
 
           {/* RIGHT BOTTOM: Tests/Output, Hints, Solution, AI Playground */}
-          <div className="flex flex-1 min-h-[200px] flex-col bg-[var(--bg-surface)]">
+          <div className="flex flex-1 min-h-[200px] lg:min-h-0 flex-col bg-[var(--bg-surface)] lg:overflow-hidden">
             {/* Underline Tabs */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4">
               <div className="flex items-center gap-5">
                 <button
                   type="button"
@@ -895,7 +922,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   <span>Эталон</span>
                 </button>
 
-                {isM6Plus && (
+                {isAiPlaygroundModule && (
                   <button
                     type="button"
                     onClick={() => setBottomTab('playground')}
@@ -918,7 +945,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             </div>
 
             {/* Bottom Content */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
               {/* TAB: Output / Tests */}
               {bottomTab === 'output' && (
                 <div className="space-y-4">
@@ -984,6 +1011,47 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                           ))}
                         </div>
                       )}
+
+                      {!runResult.passed &&
+                        runResult.error_explanations &&
+                        runResult.error_explanations.length > 0 && (
+                          <section
+                            aria-label="Разбор ошибки на русском"
+                            className="rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] overflow-hidden"
+                          >
+                            <div className="flex items-center gap-2 border-b border-[var(--warning-border)] px-4 py-2 text-[0.8125rem] font-semibold text-[var(--warning-text)]">
+                              <AlertTriangle className="h-4 w-4 shrink-0" />
+                              <span>Разбор ошибки на русском</span>
+                            </div>
+                            <div className="divide-y divide-[var(--warning-border)]">
+                              {runResult.error_explanations.map((item, idx) => (
+                                <div key={`${item.error_type}-${idx}`} className="px-4 py-3 space-y-1.5">
+                                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span className="text-[0.9375rem] font-semibold text-[var(--text-primary)]">
+                                      {item.headline}
+                                    </span>
+                                    {item.error_type && (
+                                      <span className="font-mono text-[0.8125rem] text-[var(--warning-text)]">
+                                        {item.error_type}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[0.8125rem] leading-relaxed text-[var(--text-secondary)]">
+                                    {item.explanation}
+                                  </p>
+                                  {item.what_to_check && (
+                                    <p className="text-[0.8125rem] leading-relaxed text-[var(--text-primary)]">
+                                      <span className="font-semibold text-[var(--warning-text)]">
+                                        Что проверить:{' '}
+                                      </span>
+                                      {item.what_to_check}
+                                    </p>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </section>
+                        )}
 
                       {runResult.sql_result && (
                         <div className="space-y-3">
@@ -1189,8 +1257,8 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
               )}
 
-              {/* TAB: AI Playground (M6-M8) */}
-              {bottomTab === 'playground' && isM6Plus && (
+              {/* TAB: AI Playground (M8-M10) */}
+              {bottomTab === 'playground' && isAiPlaygroundModule && (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[0.8125rem]">
                     <span className="font-semibold text-[var(--text-primary)]">

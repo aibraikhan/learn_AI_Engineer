@@ -1,12 +1,12 @@
-"""Module 2: Async Python, Event Loop, Rate Limiting, Streaming & Queue Pipelines."""
+"""Module 4: Async Python, Event Loop, Rate Limiting, Streaming & Queue Pipelines."""
 
 MODULE: dict = {
-    "id": "m2-async-python",
-    "order": 2,
-    "code": "M2",
+    "id": "m4-async-python",
+    "order": 4,
+    "code": "M4",
     "title": "Async Python & Concurrency",
     "subtitle": "Корутины, Event Loop, asyncio.gather, Semaphore, Async Generators, Timeouts и Producer-Consumer очереди — основа высоконагруженных AI-бэкендов.",
-    "grade_unlocked": "L2: Async Systems Engineer",
+    "grade_unlocked": "L4: Async Systems Engineer",
     "skills": [
         "async/await & Event Loop",
         "asyncio.gather & Fan-Out",
@@ -17,7 +17,7 @@ MODULE: dict = {
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m2",
+        "id": "boss-m4",
         "title": "NexusAI Stage 2: Async Batch Ingestor & Token Streamer",
         "workspace_dir": "student_workspace/nexus_ai/stage_2_async",
         "xp_reward": 300,
@@ -25,7 +25,7 @@ MODULE: dict = {
         "description_markdown": (
             "### Миссия Stage 2 — Асинхронный конвейер NexusAI\n\n"
             "Синхронная обработка 100 документов по 1 сек займёт 100 секунд. "
-            "На этом этапе ты превращаешь ядро **NexusAI** в неблокирующий асинхронный сервис с ограничением конкурентности, таймаутами и потоковой передачей токенов.\n\n"
+            "На этом этапе (модуль M4) ты превращаешь ядро **NexusAI** в неблокирующий асинхронный сервис с ограничением конкурентности, таймаутами и потоковой передачей токенов.\n\n"
             "#### Что нужно реализовать в `student_workspace/nexus_ai/stage_2_async/`:\n"
             "1. **`ingestor.py`**:\n"
             "   - `class AsyncDocumentIngestor`:\n"
@@ -152,12 +152,13 @@ def test_stream_through_queue_transforms_and_cleans_up():
     },
     "lessons": [
         {
-            "id": "m2-l1-coroutines-gather",
+            "id": "m4-l1-coroutines-gather",
             "order": 1,
             "title": "Корутины (async/await) и конкурентный fan-out через asyncio.gather",
             "lesson_type": "python",
             "xp": 120,
             "estimated_minutes": 20,
+            "difficulty": "intermediate",
             "theory_markdown": (
                 "### Event Loop и конкурентный I/O без потоков\n\n"
                 "В AI-приложениях 95% времени уходит на ожидание сети (LLM API, `pgvector`, Redis). "
@@ -165,6 +166,24 @@ def test_stream_through_queue_transforms_and_cleans_up():
                 "#### Последовательный `await` vs `asyncio.gather`:\n"
                 "- Если писать `for t in texts: results.append(await embed(t))`, задачи выполняются **последовательно** — выигрыша нет!\n"
                 "- **`await asyncio.gather(*coros)`** запускает все корутины **конкурентно** в одном потоке Event Loop и возвращает список результатов **строго в порядке входных корутин** (независимо от того, кто завершился быстрее)."
+            ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: почему цикл с `await` тормозит и как работает `*` в `asyncio.gather`\n\n"
+                "Допустим, есть `urls = [\"u1\", \"u2\"]`, где `fetch(\"u1\")` ждёт сеть `0.3` сек и возвращает `\"A\"`, а `fetch(\"u2\")` ждёт `0.1` сек и возвращает `\"B\"`.\n\n"
+                "**1. Последовательно (медленно: `0.3 + 0.1 = 0.4` сек):**\n"
+                "- В `for u in urls: out.append(await fetch(u))` программа ждёт полный ответ от `\"u1\"` и только потом отправляет запрос к `\"u2\"`.\n\n"
+                "**2. Конкурентно через `asyncio.gather` (быстро: `max(0.3, 0.1) = 0.3` сек):**\n"
+                "```python\n"
+                "if not urls:\n"
+                "    return []\n"
+                "results = await asyncio.gather(*(fetch(u) for u in urls))\n"
+                "return list(results)\n"
+                "```\n"
+                "- Шаг 1: `(fetch(u) for u in urls)` создаёт две невыполненные корутины.\n"
+                "- Шаг 2: оператор `*` распаковывает их как два аргумента: `asyncio.gather(coro_u1, coro_u2)`.\n"
+                "- Шаг 3: Event Loop запускает обе сразу в момент `t = 0`. В `t = 0.1` готова `\"B\"`, в `t = 0.3` готова `\"A\"`.\n"
+                "- Шаг 4: `gather` возвращает кортеж `(\"A\", \"B\")` — **строго в исходном порядке** `urls`, а `list(results)` превращает его в `[\"A\", \"B\"]`.\n\n"
+                "> **Частая ошибка:** забыть звёздочку `*` и написать `asyncio.gather(fetch(u) for u in urls)` — это вызовет `TypeError`, потому что `gather` ждёт отдельные awaitable-аргументы, а не один объект-генератор."
             ),
             "official_docs": {
                 "title": "asyncio.gather — Running Tasks Concurrently",
@@ -175,7 +194,7 @@ def test_stream_through_queue_transforms_and_cleans_up():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M2-01",
+                "note_number": "M4-01",
                 "title": "Sequential await vs asyncio.gather Fan-Out",
                 "what_to_draw": (
                     "Нарисуй две временные диаграммы (Gantt chart): вверху 4 последовательных запроса `T1 -> T2 -> T3 -> T4` (сумма задержек), "
@@ -214,14 +233,18 @@ async def fetch_all_embeddings(
     texts: list[str],
     embed_fn: Callable[[str], Awaitable[list[float]]],
 ) -> list[list[float]]:
-    # TODO: запусти embed_fn конкурентно через asyncio.gather, сохранив порядок
+    # Шаг 1: если texts пуст, сразу верни []
+    # Шаг 2: распакуй генератор корутин (embed_fn(text) for text in texts) в await asyncio.gather(*...)
+    # Шаг 3: преобразуй результат в list(...) и верни его
     raise NotImplementedError
 
 
 async def measure_fanout(
     tasks: list[Callable[[], Awaitable[T]]],
 ) -> list[T]:
-    # TODO: запусти все асинхронные задачи конкурентно
+    # Шаг 1: если tasks пуст, сразу верни []
+    # Шаг 2: вызови каждую фабрику fn() в генераторе и запусти через await asyncio.gather(*...)
+    # Шаг 3: верни list(results)
     raise NotImplementedError
 ''',
             "reference_solution": '''import asyncio
@@ -336,12 +359,13 @@ def test_measure_fanout_empty():
             ],
         },
         {
-            "id": "m2-l2-semaphore-rate-limit",
+            "id": "m4-l2-semaphore-rate-limit",
             "order": 2,
             "title": "Контроль нагрузки: asyncio.Semaphore для Rate Limiting",
             "lesson_type": "python",
             "xp": 130,
             "estimated_minutes": 25,
+            "difficulty": "intermediate",
             "theory_markdown": (
                 "### Почему безлимитный gather опасен в production\n\n"
                 "Запустить `asyncio.gather` на 10 000 чанков к API эмбеддингов или PostgreSQL означает моментально получить `HTTP 429 Too Many Requests` "
@@ -350,6 +374,23 @@ def test_measure_fanout_empty():
                 "- Внутри хранится счётчик разрешений (tokens).\n"
                 "- `async with sem:` декрементирует счётчик перед входом и гарантированно инкрементирует при выходе (даже при исключении!).\n"
                 "- Если счётчик равен `0`, следующие корутины не блокируют Event Loop — они просто засыпают в очереди до освобождения слота."
+            ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: как `Semaphore(2)` пропускает 4 задачи порциями\n\n"
+                "Представим вход `items = [\"A\", \"B\", \"C\", \"D\"]` и лимит `max_concurrency = 2`:\n\n"
+                "1. Внутри `async def` создаём семафор с 2 пропусками: `sem = asyncio.Semaphore(2)`.\n"
+                "2. Оборачиваем работу над одним элементом в корутину:\n"
+                "   ```python\n"
+                "   async def _run_one(item):\n"
+                "       async with sem:\n"
+                "           return await worker_fn(item)\n"
+                "   ```\n"
+                "3. Запускаем все 4 корутины через `asyncio.gather(*(_run_one(x) for x in items))`:\n"
+                "   - **Старт**: `\"A\"` берёт 1-й пропуск (`осталось 1`), `\"B\"` берёт 2-й (`осталось 0`). `\"C\"` и `\"D\"` тихо ждут у `async with sem:`.\n"
+                "   - **`\"B\"` завершилась первой**: выходит из `async with sem:` → возвращает пропуск (`осталось 1`) → немедленно заходит `\"C\"`!\n"
+                "   - **`\"A\"` завершилась**: освобождает пропуск → заходит `\"D\"`.\n"
+                "4. На выходе `gather` собирает ответы строго в порядке `[\"A\", \"B\", \"C\", \"D\"]`.\n\n"
+                "> **Частая ошибка:** забыть проверку `if max_concurrency < 1: raise ValueError(...)` — при `Semaphore(0)` корутины зависнут навечно, потому что ни одна задача не сможет зайти внутрь!"
             ),
             "official_docs": {
                 "title": "asyncio.Semaphore — Synchronization Primitives",
@@ -360,7 +401,7 @@ def test_measure_fanout_empty():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M2-02",
+                "note_number": "M4-02",
                 "title": "Bounded Fan-Out with asyncio.Semaphore",
                 "what_to_draw": (
                     "Нарисуй 10 входящих задач, перед которыми стоит шлюз `Semaphore(3)` с 3 слотами: "
@@ -401,7 +442,10 @@ async def bounded_gather(
     worker_fn: Callable[[T], Awaitable[R]],
     max_concurrency: int,
 ) -> list[R]:
-    # TODO: проверь max_concurrency >= 1, используй asyncio.Semaphore и asyncio.gather
+    # Шаг 1: проверь max_concurrency < 1 (ValueError) и пустой список items -> []
+    # Шаг 2: создай sem = asyncio.Semaphore(max_concurrency) внутри этой корутины
+    # Шаг 3: объяви async def _run_one(item: T) -> R: с блоком async with sem: return await worker_fn(item)
+    # Шаг 4: запусти все задачи через await asyncio.gather(*(_run_one(item) for item in items)) и верни list(...)
     raise NotImplementedError
 ''',
             "reference_solution": '''import asyncio
@@ -523,12 +567,13 @@ def test_bounded_gather_concurrency_one_is_serial():
             ],
         },
         {
-            "id": "m2-l3-async-generators",
+            "id": "m4-l3-async-generators",
             "order": 3,
             "title": "Async Generators (async def + yield) для стриминга токенов",
             "lesson_type": "python",
             "xp": 130,
             "estimated_minutes": 25,
+            "difficulty": "intermediate",
             "theory_markdown": (
                 "### Стриминг токенов LLM без буферизации в RAM\n\n"
                 "Когда LLM генерирует ответ, пользователь ждёт первый токен за 300ms (Time-To-First-Token), а не весь ответ через 15 секунд. "
@@ -536,6 +581,19 @@ def test_bounded_gather_concurrency_one_is_serial():
                 "#### Почему это важно:\n"
                 "- **Lazy Pull**: следующий токен запрашивается у источника (`__anext__`) только тогда, когда потребитель дошёл до следующей итерации.\n"
                 "- **Stop Token Early Exit**: встретив стоп-токен (`[DONE]`, `<|eot_id|>`), `break` немедленно прекращает чтение — лишние токены даже не тянутся из апстрима!"
+            ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: трассировка асинхронного генератора по токенам\n\n"
+                "Допустим, входной поток `stream` по одному отдаёт токены: `\"Hi\"`, `\"   \"`, `\"!\"`, `\"END\"`, `\"ignored\"`, а `stop_tokens = {\"END\"}`.\n\n"
+                "| Шаг | Полученный `token` | Проверка `stop_tokens` | Проверка `token.strip()` | Что отдаётся через `yield` |\n"
+                "| --- | --- | --- | --- | --- |\n"
+                "| 1 | `\"Hi\"` | нет | не пуст | **`yield \"Hi\"`** |\n"
+                "| 2 | `\"   \"` | нет | пуст → `continue` | ничего не отдаётся |\n"
+                "| 3 | `\"!\"` | нет | не пуст | **`yield \"!\"`** |\n"
+                "| 4 | `\"END\"` | **совпало → `break`** | — | цикл остановлен |\n"
+                "| 5 | `\"ignored\"` | **даже не запрашивается!** | — | — |\n\n"
+                "**Результат на клиенте:** `[\"Hi\", \"!\"]`, причём токен `\"ignored\"` вообще не вытягивался из сети!\n\n"
+                "> **Частая ошибка:** писать `yield token.strip()` вместо `yield token` — тогда пробел в начале токена `\" world\"` удалится, и текст склеится в `\"Helloworld\"`."
             ),
             "official_docs": {
                 "title": "PEP 525 — Asynchronous Generators",
@@ -546,7 +604,7 @@ def test_bounded_gather_concurrency_one_is_serial():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M2-03",
+                "note_number": "M4-03",
                 "title": "Async Generator Token Pipeline",
                 "what_to_draw": (
                     "Нарисуй цепочку `LLM Socket -> raw_stream (async def + yield) -> filter_token_stream (skip empty / break on stop_token) -> SSE client`."
@@ -582,14 +640,18 @@ async def filter_token_stream(
     *,
     stop_tokens: set[str] | None = None,
 ) -> AsyncIterator[str]:
-    # TODO: реализуй async generator с фильтрацией пустых токенов и остановкой по stop_tokens
+    # Шаг 1: подготовь stops = stop_tokens or set()
+    # Шаг 2: в цикле async for token in stream: сначала проверь попадание в stops (и сделай break)
+    # Шаг 3: пропусти пустые/пробельные токены (if not token.strip(): continue)
+    # Шаг 4: отдай исходный токен через yield token (не обрезая его пробелы!)
     if False:
         yield ""
     raise NotImplementedError
 
 
 async def collect_stream_text(stream: AsyncIterator[str]) -> tuple[str, int]:
-    # TODO: собери токены через async for и верни (joined_text, count)
+    # Шаг 1: создай список tokens = [] и собери элементы через async for token in stream:
+    # Шаг 2: верни ("".join(tokens), len(tokens))
     raise NotImplementedError
 ''',
             "reference_solution": '''from collections.abc import AsyncIterator
@@ -693,12 +755,13 @@ def test_collect_stream_text_empty_and_populated():
             ],
         },
         {
-            "id": "m2-l4-timeouts-error-isolation",
+            "id": "m4-l4-timeouts-error-isolation",
             "order": 4,
             "title": "Timeouts (asyncio.wait_for) и изоляция сбоев (return_exceptions=True)",
             "lesson_type": "python",
             "xp": 140,
             "estimated_minutes": 25,
+            "difficulty": "intermediate",
             "theory_markdown": (
                 "### Защита от зависших провайдеров и каскадных падений\n\n"
                 "По умолчанию `asyncio.gather(*coros)` работает в режиме fail-fast: **одна ошибка отменяет/ломает весь батч**, "
@@ -706,6 +769,19 @@ def test_collect_stream_text_empty_and_populated():
                 "#### Два столпа отказоустойчивости:\n"
                 "1. **`asyncio.wait_for(coro, timeout=timeout_s)`**: отменяет корутину, если она не уложилась в бюджет, и выбрасывает `TimeoutError`.\n"
                 "2. **`asyncio.gather(*tasks, return_exceptions=True)`**: вместо обрушения всего батча возвращает пойманные `Exception` как обычные элементы списка результатов, позволяя разделить успех и ошибки."
+            ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: изоляция ошибок и пустое сообщение у `TimeoutError`\n\n"
+                "Пусть в батч переданы 3 элемента `[\"ok\", \"bad\", \"slow\"]`, а бюджет `timeout_s = 0.05`.\n\n"
+                "1. Для каждого элемента создаём обёртку с таймаутом: `await asyncio.wait_for(worker_fn(item), timeout=0.05)`.\n"
+                "2. Запускаем всё через `raw_results = await asyncio.gather(*tasks, return_exceptions=True)`.\n"
+                "3. Что лежит в `raw_results` после завершения:\n"
+                "   - Индекс `0` (`\"ok\"`) → обычное значение `\"done\"` (НЕ `BaseException`) → попадёт в `ok`.\n"
+                "   - Индекс `1` (`\"bad\"`) → упала с `RuntimeError(\"500\")` → `gather` поймал ошибку и положил объект `RuntimeError(\"500\")` в `raw_results[1]` → попадёт в `errors`.\n"
+                "   - Индекс `2` (`\"slow\"`) → работала `0.2s > 0.05s` → `wait_for` отменил её и положил в `raw_results[2]` объект `TimeoutError()`.\n"
+                "4. **Важный нюанс**: у стандартного `TimeoutError()` вызов `str(outcome)` возвращает пустую строку `\"\"`! "
+                "Поэтому пишем `str(outcome) or type(outcome).__name__`, чтобы `message` гарантированно был непустым (`\"TimeoutError\"`).\n\n"
+                "> **Частая ошибка:** забыть `return_exceptions=True` — тогда одна ошибка на индексе 1 обрушит весь `await asyncio.gather(...)` и потеряет успешный результат индекса 0."
             ),
             "official_docs": {
                 "title": "asyncio.wait_for — Timeouts",
@@ -716,7 +792,7 @@ def test_collect_stream_text_empty_and_populated():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M2-04",
+                "note_number": "M4-04",
                 "title": "Timeout Guard + Error Isolation Pattern",
                 "what_to_draw": (
                     "Нарисуй 4 задачи: две успешные, одна упала с `RuntimeError`, одна зависла и отсечена `wait_for(timeout)`. "
@@ -758,7 +834,10 @@ async def resilient_batch(
     worker_fn: Callable[[T], Awaitable[R]],
     timeout_s: float,
 ) -> dict[str, list[dict[str, Any]]]:
-    # TODO: валидируй timeout_s > 0, используй asyncio.wait_for и gather(..., return_exceptions=True)
+    # Шаг 1: проверь timeout_s <= 0 (ValueError) и пустой items -> {"ok": [], "errors": []}
+    # Шаг 2: напиши async def _run_one(item: T) -> R: с asyncio.wait_for(worker_fn(item), timeout=timeout_s)
+    # Шаг 3: вызови await asyncio.gather(*(_run_one(item) for item in items), return_exceptions=True)
+    # Шаг 4: в enumerate(zip(items, raw_results)) отдели isinstance(outcome, BaseException) в errors, остальное в ok
     raise NotImplementedError
 ''',
             "reference_solution": '''import asyncio
@@ -881,12 +960,13 @@ def test_resilient_batch_isolates_exception_and_timeout():
             ],
         },
         {
-            "id": "m2-l5-async-queue-pipeline",
+            "id": "m4-l5-async-queue-pipeline",
             "order": 5,
             "title": "Producer-Consumer конвейер на asyncio.Queue и Sentinel Shutdown",
             "lesson_type": "python",
             "xp": 150,
             "estimated_minutes": 30,
+            "difficulty": "intermediate",
             "theory_markdown": (
                 "### Backpressure и управляемое завершение воркеров\n\n"
                 "Когда поток документов поступает быстрее, чем векторная БД успевает их индексировать, "
@@ -897,6 +977,21 @@ def test_resilient_batch_isolates_exception_and_timeout():
                 "producer кладёт в очередь `num_workers` уникальных объектов `_SENTINEL`. Получив его, воркер завершает цикл.\n"
                 "3. **`task_done()` + `try/finally`**: каждый `get()` должен сопровождаться `queue.task_done()` (лучше в `finally`), чтобы `queue.join()` не завис навсегда."
             ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: поток через `asyncio.Queue(maxsize=2)` и 2 воркера\n\n"
+                "Пусть на вход пришли элементы `[\"A\", None]` (обрати внимание: `None` — валидный элемент!), `num_workers = 2`, `max_queue_size = 2`:\n\n"
+                "1. **Инициализация:** `sentinel = object()` (уникальный объект в памяти, `None is not sentinel`), `queue = asyncio.Queue(maxsize=2)`, `results = {}`.\n"
+                "2. **Старт воркеров:** запускаем 2 фоновые задачи `workers = [asyncio.create_task(_worker()) for _ in range(2)]`.\n"
+                "3. **Producer кладёт задачи с индексом** (чтобы сохранить порядок при разной скорости воркеров):\n"
+                "   - `await queue.put((0, \"A\"))`, `await queue.put((1, None))` (запоминаем `total = 2`).\n"
+                "4. **Сигнал остановки:** кладём `sentinel` **ровно `num_workers` (2) раза** — по одному для каждого воркера!\n"
+                "5. **Работа `_worker()`:**\n"
+                "   - Берёт `payload = await queue.get()`.\n"
+                "   - В `try`: если `payload is sentinel` → `return` (выход из воркера!). Иначе распаковывает `idx, item = payload` и сохраняет `results[idx] = await process_fn(item)`.\n"
+                "   - В `finally`: **всегда** вызывает `queue.task_done()` (и для задач, и для `sentinel`!).\n"
+                "6. **Финал:** `await queue.join()` (ждём 0 незавершённых задач), `await asyncio.gather(*workers)` и возвращаем `[results[i] for i in range(total)]`.\n\n"
+                "> **Частая ошибка:** положить только 1 `sentinel` вместо `num_workers`, использовать `None` в качестве sentinel (сломается на `items=[\"a\", None]`), или забыть `queue.task_done()` в `finally` — тогда `queue.join()` зависнет навсегда."
+            ),
             "official_docs": {
                 "title": "asyncio.Queue — Producer-Consumer Queues",
                 "url": "https://docs.python.org/3/library/asyncio-queue.html",
@@ -906,7 +1001,7 @@ def test_resilient_batch_isolates_exception_and_timeout():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M2-05",
+                "note_number": "M4-05",
                 "title": "Bounded asyncio.Queue & Sentinel Shutdown",
                 "what_to_draw": (
                     "Нарисуй Producer -> `Queue(maxsize=4)` -> 3 Worker Tasks. "
@@ -938,7 +1033,7 @@ def test_resilient_batch_isolates_exception_and_timeout():
             ),
             "starter_code": '''import asyncio
 from collections.abc import Awaitable, Callable, Iterable
-from typing import TypeVar
+from typing import Any, TypeVar
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -951,7 +1046,11 @@ async def run_pipeline(
     num_workers: int = 3,
     max_queue_size: int = 4,
 ) -> list[R]:
-    # TODO: реализуй producer-consumer конвейер с asyncio.Queue(maxsize=max_queue_size) и object() sentinel
+    # Шаг 1: проверь num_workers >= 1 и max_queue_size >= 1 (иначе ValueError)
+    # Шаг 2: создай sentinel = object(), queue = asyncio.Queue(maxsize=max_queue_size) и results: dict[int, R] = {}
+    # Шаг 3: реализуй async def _worker() с while True, queue.get(), выходом при payload is sentinel и queue.task_done() в finally
+    # Шаг 4: запусти workers = [asyncio.create_task(_worker()) for _ in range(num_workers)]
+    # Шаг 5: положи все (idx, item) в queue, затем num_workers штук sentinel; дождись queue.join(), gather(*workers) и верни [results[i] for i in range(total)]
     raise NotImplementedError
 ''',
             "reference_solution": '''import asyncio

@@ -157,7 +157,7 @@ export const HudHeader: React.FC<HudHeaderProps> = ({
           >
             <BookOpen className="h-4 w-4 text-[var(--text-muted)]" />
             <span>
-              Тетрадь ({profile?.notebooks_logged ?? 0}/{profile?.total_notebooks ?? 40})
+              Тетрадь ({profile?.notebooks_logged ?? 0}/{profile?.total_notebooks ?? 0})
             </span>
           </button>
 

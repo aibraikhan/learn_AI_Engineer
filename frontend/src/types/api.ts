@@ -1,5 +1,6 @@
 export type AIMode = 'mock' | 'gemini' | 'local_gguf';
 export type LessonType = 'python' | 'sql';
+export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
 export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';
 
 export interface Achievement {
@@ -56,6 +57,7 @@ export interface RoadmapLessonItem {
   order: number;
   title: string;
   lesson_type: LessonType;
+  difficulty?: DifficultyLevel;
   xp: number;
   estimated_minutes: number;
   status: string;
@@ -134,9 +136,12 @@ export interface LessonDetail {
   order: number;
   title: string;
   lesson_type: LessonType;
+  difficulty?: DifficultyLevel;
+  ai_setup_required?: string;
   xp: number;
   estimated_minutes: number;
   theory_markdown: string;
+  worked_example_markdown?: string;
   official_docs: OfficialDocs;
   notebook_prompt: NotebookPrompt;
   interview_trap: InterviewTrap;
@@ -172,12 +177,20 @@ export interface SqlResult {
   diff_hint: string | null;
 }
 
+export interface ErrorExplanationItem {
+  error_type: string;
+  headline: string;
+  explanation: string;
+  what_to_check: string;
+}
+
 export interface RunResult {
   passed: boolean;
   execution_ms: number;
   stdout: string;
   stderr: string;
   tests: TestCaseResult[];
+  error_explanations?: ErrorExplanationItem[];
   sql_result: SqlResult | null;
   xp_awarded: number;
   pure_brain_bonus: boolean;

@@ -166,7 +166,7 @@ def test_sandbox_env_scrubbing_and_strict_ast(prod_client: TestClient):
     assert data["passed"] is False
     assert "blocked restricted module" in data["stderr"].lower()
 
-    # Confirm all 40 curriculum lessons pass strict AST check cleanly
+    # Confirm all curriculum lessons (M1-M10) pass strict AST check cleanly
     for mod in get_all_modules():
         for lesson in mod.lessons:
             if lesson.lesson_type == "python":
@@ -277,13 +277,27 @@ def test_chain_of_custody_and_signed_backup(prod_client: TestClient):
 
 
 def test_spa_static_serving_from_dist(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from app import main as main_mod
+
+    monkeypatch.setenv("FORGE_DB_PATH", str(tmp_path / "spa_progress.db"))
+    monkeypatch.setenv("FORGE_ENV", "local")
+    monkeypatch.delenv("FORGE_OWNER_PASSWORD", raising=False)
+    monkeypatch.delenv("FORGE_FRONTEND_DIST", raising=False)
+
+    expected_dist = (BACKEND_DIR.parent / "frontend" / "dist").resolve()
+    assert main_mod.WORKSPACE_ROOT == BACKEND_DIR.parent.resolve()
+    assert main_mod._get_frontend_dist() == expected_dist
+    if (expected_dist / "index.html").is_file():
+        with TestClient(app) as c:
+            default_root = c.get("/")
+            assert default_root.status_code == 200
+            assert "<html" in default_root.text.lower()
+
     dist = tmp_path / "dist"
     dist.mkdir()
     (dist / "index.html").write_text("<html><body>Forge SPA</body></html>", encoding="utf-8")
     (dist / "theme-init.js").write_text("console.log('ok');", encoding="utf-8")
     monkeypatch.setenv("FORGE_FRONTEND_DIST", str(dist))
-    monkeypatch.setenv("FORGE_ENV", "local")
-    monkeypatch.delenv("FORGE_OWNER_PASSWORD", raising=False)
 
     with TestClient(app) as c:
         root = c.get("/")

@@ -8,7 +8,7 @@ from typing import Optional
 from .schema import BossSpec, LessonSpec, ModuleSpec
 
 CURRICULUM_DIR = Path(__file__).resolve().parent
-_MODULE_FILE_PATTERN = re.compile(r"^m[1-8]_[a-z0-9_]+\.py$")
+_MODULE_FILE_PATTERN = re.compile(r"^m(\d+)_[a-z0-9_]+\.py$")
 
 # Cache entries keyed by filename -> (mtime_ns, ModuleSpec)
 _MODULE_CACHE: dict[str, tuple[int, ModuleSpec]] = {}

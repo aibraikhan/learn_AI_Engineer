@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m3-sql-postgres",
-    "order": 3,
-    "code": "M3",
+    "id": "m5-sql-postgres",
+    "order": 5,
+    "code": "M5",
     "title": "SQL, Аналитика & PostgreSQL Repository",
     "subtitle": "JOIN/GROUP BY, CTE, оконные функции, защита от SQL Injection и транзакции для AI-биллинга",
-    "grade_unlocked": "L3: SQL & Data Engineer",
+    "grade_unlocked": "L5: SQL & Data Engineer",
     "skills": [
         "Multi-table JOIN & HAVING",
         "CTE (WITH) & CASE WHEN Analytics",
@@ -16,11 +16,11 @@ MODULE: dict = {
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m3",
+        "id": "boss-m5",
         "title": "NexusAI Stage 3: Chat & Token Billing Repository",
         "workspace_dir": "student_workspace/nexus_ai/stage_3_db",
         "xp_reward": 300,
-        "description_markdown": """## Босс-проект M3: Хранилище чатов и биллинга токенов NexusAI
+        "description_markdown": """## Босс-проект M5 (Stage 3 NexusAI): Хранилище чатов и биллинга токенов NexusAI
 
 Спроектируй и реализуй слой хранения данных для **NexusAI** в `student_workspace/nexus_ai/stage_3_db/`:
 
@@ -148,12 +148,13 @@ def test_latest_message_per_chat_and_sql_injection_safety():
     },
     "lessons": [
         {
-            "id": "m3-l1-joins-grouping",
+            "id": "m5-l1-joins-grouping",
             "order": 1,
             "title": "JOIN, GROUP BY и HAVING: биллинг токенов по пользователям",
             "lesson_type": "sql",
             "xp": 120,
             "estimated_minutes": 15,
+            "difficulty": "intermediate",
             "theory_markdown": """### Зачем AI-инженеру аналитический SQL
 
 В реальном LLM-бэкенде ты не складываешь логи биллинга в Python-список в памяти — за этим идёт прямой запрос в **PostgreSQL**:
@@ -166,6 +167,34 @@ def test_latest_message_per_chat_and_sql_injection_safety():
 ### Продакшн-заметка про PostgreSQL
 Локальная песочница выполняет стандартный SQL в SQLite, а в продакшн-PostgreSQL те же запросы работают с `UUID`, точным типом `NUMERIC(12, 6)` для денег (вместо `FLOAT`) и анализируются через **`EXPLAIN (ANALYZE, BUFFERS)`**, чтобы проверять, используются ли индексы по `user_id` и `created_at` вместо `Seq Scan`.
 """,
+            "worked_example_markdown": """### Мини-пример: как запрос проходит по этапам (вход → шаги → вывод)
+
+Допустим, есть таблицы `clients` и `api_calls` (цена модели `mini-llm` = `0.005` за 1k токенов):
+
+| call_id | email | plan | status | tokens |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `neo@ai.dev` | `pro` | `ok` | 2000 |
+| 2 | `neo@ai.dev` | `pro` | `ok` | 6000 |
+| 3 | `neo@ai.dev` | `pro` | `error` | 9000 |
+| 4 | `guest@ai.dev` | `free` | `ok` | 10000 |
+
+**Пошаговая трассировка запроса** с порогом `HAVING ... >= 0.02`:
+1. **`FROM` + `INNER JOIN`**: связывает каждый вызов с пользователем и тарифом модели (4 строки).
+2. **`WHERE c.status = 'ok' AND u.plan IN ('pro', 'enterprise')`** (работает **до** `GROUP BY`):
+   - строка `#3` отброшена из-за `status = 'error'`;
+   - строка `#4` отброшена из-за `plan = 'free'`;
+   - остаются строки `#1` (`0.01`) и `#2` (`0.03`).
+3. **`GROUP BY u.email, m.name`**: склеивает `#1` и `#2` в одну группу `('neo@ai.dev', 'mini-llm')`:
+   - `COUNT(*) = 2`, `SUM(tokens) = 8000`, `SUM(cost) = 0.04`.
+4. **`HAVING SUM(...) >= 0.02`** (работает **после** `GROUP BY`): `0.04 >= 0.02` → группа проходит.
+5. **`SELECT` + `ORDER BY`**: выдаёт итоговую таблицу:
+
+| email | model | request_count | total_tokens | total_cost |
+| :--- | :--- | :--- | :--- | :--- |
+| `neo@ai.dev` | `mini-llm` | 2 | 8000 | 0.04 |
+
+> **Почему именно так:** `WHERE` нельзя заменить на `HAVING` для `status = 'ok'`, потому что после `GROUP BY` отдельные строки уже схлопнуты; а агрегат `SUM(...) >= 0.02` нельзя писать в `WHERE`, потому что сумма ещё не вычислена.
+""",
             "official_docs": {
                 "title": "PostgreSQL Docs: SELECT — GROUP BY & HAVING",
                 "url": "https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-GROUP",
@@ -173,7 +202,7 @@ def test_latest_message_per_chat_and_sql_injection_safety():
                 "ru_explanation": "Порядок логического выполнения SQL: FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY -> LIMIT. Поэтому в HAVING нельзя ссылаться на алиасы, но можно повторять агрегаты.",
             },
             "notebook_prompt": {
-                "note_number": "M3-01",
+                "note_number": "M5-01",
                 "title": "Конвейер выполнения SQL (WHERE vs HAVING)",
                 "what_to_draw": "Нарисуй вертикальный пайплайн из 6 блоков: FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY.",
                 "why_it_matters": "90% ошибок в SQL на собеседованиях связаны с попыткой фильтровать агрегаты в WHERE или непониманием, почему LEFT JOIN превращается в INNER JOIN при фильтре по правой таблице в WHERE.",
@@ -198,12 +227,17 @@ def test_latest_message_per_chat_and_sql_injection_safety():
    - `total_cost` (`ROUND(SUM((l.prompt_tokens + l.completion_tokens) * m.price_per_1k / 1000.0), 4)`)
 6. Отсортируй по `total_cost DESC, email ASC, model ASC`.
 """,
-            "starter_code": """SELECT
+            "starter_code": """-- Шаг 1: Добавь агрегаты request_count, total_tokens и total_cost (с ROUND(..., 4))
+SELECT
     u.email AS email,
     m.name AS model
-FROM users u
-JOIN usage_logs l ON l.user_id = u.id
-JOIN models m ON m.id = l.model_id;
+FROM usage_logs l
+INNER JOIN users u ON u.id = l.user_id
+INNER JOIN models m ON m.id = l.model_id
+-- Шаг 2: Отфильтруй status = 'ok' и plan IN ('pro', 'enterprise') в WHERE
+-- Шаг 3: Сгруппируй по u.email, m.name и отфильтруй суммарную стоимость >= 0.05 в HAVING
+-- Шаг 4: Отсортируй результат по total_cost DESC, email ASC, model ASC
+;
 """,
             "reference_solution": """SELECT
     u.email AS email,
@@ -296,12 +330,13 @@ ORDER BY total_cost DESC, email ASC, model ASC;""",
             ],
         },
         {
-            "id": "m3-l2-cte-conditional-agg",
+            "id": "m5-l2-cte-conditional-agg",
             "order": 2,
             "title": "CTE (WITH) и CASE WHEN: аналитика латентности и ошибок",
             "lesson_type": "sql",
             "xp": 130,
             "estimated_minutes": 15,
+            "difficulty": "intermediate",
             "theory_markdown": """### Читаемый SQL через CTE и Conditional Aggregation
 
 Вместо вложенных подзапросов на 5 уровней используй **Common Table Expressions (`WITH`)**:
@@ -310,6 +345,34 @@ ORDER BY total_cost DESC, email ASC, model ASC;""",
 
 **Conditional Aggregation (`SUM(CASE WHEN ... THEN 1 ELSE 0 END)`)** позволяет за **один проход по таблице** посчитать сразу несколько условных метрик (успешные vs ошибки vs таймауты). Важно: `AVG(CASE WHEN status = 'ok' THEN latency_ms END)` игнорирует `NULL` (ошибочные запросы не искажают среднее время ответа!). В PostgreSQL также используют синтаксис `COUNT(*) FILTER (WHERE status != 'ok')`.
 """,
+            "worked_example_markdown": """### Мини-пример: 1 проход с CASE WHEN и фильтрация в CTE
+
+Пусть таблица `trace_logs` содержит 4 вызова:
+
+| id | trace_id | status | ms |
+| :--- | :--- | :--- | :--- |
+| 1 | `tr-1` | `ok` | 100 |
+| 2 | `tr-1` | `ok` | 200 |
+| 3 | `tr-1` | `timeout` | 3000 |
+| 4 | `tr-2` | `ok` | 120 |
+
+**Шаг 1 (внутри CTE `stats`):** SQL группирует по `trace_id` и вычисляет три выражения за один проход:
+- Для `tr-1`:
+  - `total = COUNT(*) = 3`
+  - `errors = SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END)` → `0 + 0 + 1 = 1`
+  - `avg_ok_ms = ROUND(AVG(CASE WHEN status = 'ok' THEN ms END), 1)` → значения для `AVG`: `[100, 200, NULL]`. Так как `AVG` пропускает `NULL`, среднее = `(100 + 200) / 2 = 150.0` (ошибочный таймаут `3000` не попал, а `ELSE 0` занизил бы среднее до `100.0`!).
+- Для `tr-2`: `total = 1, errors = 0, avg_ok_ms = 120.0`.
+
+**Шаг 2 (внешний `SELECT`):**
+- Фильтр `WHERE total >= 2` убирает `tr-2`.
+- `ROUND(100.0 * errors / total, 1)` даёт `ROUND(100.0 * 1 / 3, 1) = 33.3` (именно `100.0`, иначе `100 * 1 / 3` в SQLite/Postgres даст целое `33` или `0` при делении до умножения!).
+
+**Итог:**
+
+| trace_id | total | errors | error_rate_pct | avg_ok_ms |
+| :--- | :--- | :--- | :--- | :--- |
+| `tr-1` | 3 | 1 | 33.3 | 150.0 |
+""",
             "official_docs": {
                 "title": "PostgreSQL Docs: WITH Queries (Common Table Expressions)",
                 "url": "https://www.postgresql.org/docs/current/queries-with.html",
@@ -317,7 +380,7 @@ ORDER BY total_cost DESC, email ASC, model ASC;""",
                 "ru_explanation": "CTE разбивает сложный аналитический запрос на именованные шаги. Начиная с PostgreSQL 12, не-рекурсивные CTE по умолчанию инлайнятся оптимизатором (или материализуются через AS MATERIALIZED).",
             },
             "notebook_prompt": {
-                "note_number": "M3-02",
+                "note_number": "M5-02",
                 "title": "Условная агрегация за 1 проход",
                 "what_to_draw": "Нарисуй таблицу из 4 строк с разными status и покажи, как CASE WHEN превращает их в 0/1 или NULL для COUNT/AVG без повторного чтения таблицы.",
                 "why_it_matters": "В PostgreSQL это экономит целые Seq Scan на миллионах строк LLM-трейсов и делает дашборды SLO (error rate + p50 latency) мгновенными.",
@@ -346,9 +409,13 @@ ORDER BY total_cost DESC, email ASC, model ASC;""",
     SELECT
         session_id,
         COUNT(*) AS total_calls
+        -- Шаг 1: Добавь error_calls через SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END)
+        -- Шаг 2: Добавь avg_ok_latency_ms через ROUND(AVG(CASE WHEN status = 'ok' THEN latency_ms END), 1)
     FROM llm_calls
     GROUP BY session_id
 )
+-- Шаг 3: Выведи все 5 колонок (включая error_rate_pct = ROUND(100.0 * error_calls / total_calls, 1)),
+-- отфильтруй total_calls >= 2 и отсортируй по error_rate_pct DESC, session_id ASC
 SELECT session_id, total_calls
 FROM session_stats;
 """,
@@ -435,12 +502,13 @@ ORDER BY error_rate_pct DESC, session_id ASC;""",
             ],
         },
         {
-            "id": "m3-l3-window-functions",
+            "id": "m5-l3-window-functions",
             "order": 3,
             "title": "Оконные функции: ROW_NUMBER, LAG и Running Total",
             "lesson_type": "sql",
             "xp": 140,
             "estimated_minutes": 18,
+            "difficulty": "intermediate",
             "theory_markdown": """### Оконные функции: аналитика без схлопывания строк
 
 Обычный `GROUP BY` схлопывает строки в одну. **Window Functions (`OVER (...)`)** вычисляют значение для **каждой строки**, глядя на соседние строки внутри её окна (`PARTITION BY`):
@@ -450,6 +518,34 @@ ORDER BY error_rate_pct DESC, session_id ASC;""",
 
 Важно: оконные функции нельзя писать в `WHERE` напрямую — их оборачивают в `WITH` CTE и фильтруют `WHERE rn = 1` во внешнем запросе.
 """,
+            "worked_example_markdown": """### Мини-пример: как окна считают сдвиг и итог без схлопывания строк
+
+Исходная таблица `events` (2 разных чата):
+
+| id | chat_id | role | cost | ts |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | 7 | `user` | 0.001 | `10:00` |
+| 2 | 7 | `assistant` | 0.005 | `10:01` |
+| 3 | 8 | `user` | 0.002 | `11:00` |
+
+**Шаг 1 (CTE `windowed`):** `PARTITION BY chat_id` делит таблицу на два независимых окна (`chat_id=7` и `chat_id=8`). Для каждой строки вычисляются окна:
+
+| id | chat_id | prev_cost (`LAG ASC`) | running_cost (`SUM ASC`) | rn_desc (`ROW_NUMBER DESC`) |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | 7 | `0.0` (дефолт 1-й строки) | `0.001` | 2 |
+| 2 | 7 | `0.001` (из строки id=1) | `0.006` (`0.001 + 0.005`) | **1** |
+| 3 | 8 | `0.0` (новое окно!) | `0.002` | **1** |
+
+**Шаг 2 (внешний `SELECT` с `WHERE rn_desc = 1`):**
+Оставляет только последние сообщения каждого чата (`id=2` и `id=3`) и вычисляет `cost_delta = ROUND(cost - prev_cost, 4)`:
+
+| chat_id | latest_msg_id | role | cost_delta | running_cost |
+| :--- | :--- | :--- | :--- | :--- |
+| 7 | 2 | `assistant` | `0.004` (`0.005 - 0.001`) | `0.006` |
+| 8 | 3 | `user` | `0.002` (`0.002 - 0.0`) | `0.002` |
+
+> **Почему нужен CTE:** SQL выполняет `WHERE` раньше оконных функций `SELECT`, поэтому условие `WHERE rn_desc = 1` возможно только поверх вычисленного CTE.
+""",
             "official_docs": {
                 "title": "PostgreSQL Docs: Window Functions",
                 "url": "https://www.postgresql.org/docs/current/tutorial-window.html",
@@ -457,7 +553,7 @@ ORDER BY error_rate_pct DESC, session_id ASC;""",
                 "ru_explanation": "PARTITION BY делит строки на независимые окна (по chat_id), а ORDER BY задаёт порядок обхода для ранжирования, сдвигов (LAG/LEAD) и накопительных сумм.",
             },
             "notebook_prompt": {
-                "note_number": "M3-03",
+                "note_number": "M5-03",
                 "title": "GROUP BY vs Window Function OVER()",
                 "what_to_draw": "Покажи 2 чата по 3 сообщения слева и два результата справа: схлопнутый GROUP BY (2 строки) vs Window OVER(PARTITION BY chat_id) (6 строк с rn и running_cost).",
                 "why_it_matters": "Классическая задача «Top-1 / Latest N per group» решается через ROW_NUMBER() + CTE в 3 раза чище и быстрее коррелированных подзапросов.",
@@ -489,8 +585,11 @@ ORDER BY error_rate_pct DESC, session_id ASC;""",
         chat_id,
         role,
         cost_usd
+        -- Шаг 1: Добавь prev_cost через LAG(cost_usd, 1, 0.0) OVER (PARTITION BY chat_id ORDER BY created_at ASC, id ASC)
+        -- Шаг 2: Добавь running_cost (ROUND(SUM(...) OVER (...), 4)) и rn_desc (ROW_NUMBER() OVER (... DESC))
     FROM chat_messages
 )
+-- Шаг 3: Выбери chat_id, id AS latest_msg_id, role, cost_delta, running_cost с WHERE rn_desc = 1 и ORDER BY chat_id ASC
 SELECT chat_id, id AS latest_msg_id, role
 FROM windowed;
 """,
@@ -578,12 +677,13 @@ ORDER BY chat_id ASC;""",
             ],
         },
         {
-            "id": "m3-l4-subqueries-duplicates",
+            "id": "m5-l4-subqueries-duplicates",
             "order": 4,
             "title": "Подзапросы и дедупликация документов в RAG-базе",
             "lesson_type": "sql",
             "xp": 130,
             "estimated_minutes": 15,
+            "difficulty": "intermediate",
             "theory_markdown": """### Поиск дубликатов и фильтрация подзапросами
 
 При загрузке документов в RAG-хранилище (`pgvector`) часто прилетают дубликаты одного и того же файла с одинаковым `content_hash`. Чтобы не платить дважды за эмбеддинги и не засорять Top-K выдачу, дубликаты находят SQL-запросом:
@@ -592,6 +692,31 @@ ORDER BY chat_id ASC;""",
 
 В PostgreSQL при поиске по `IN (subquery)` важно помнить о ловушке с `NULL` (если подзапрос вернёт `NULL`, `NOT IN` вернёт 0 строк!), поэтому для отрицаний в проде используют `NOT EXISTS`.
 """,
+            "worked_example_markdown": """### Мини-пример: фильтрация активных тенантов и поиск дубликатов
+
+Пусть в таблице `orgs` активен только `org_id = 1` (`is_active = 1`), а `org_id = 2` архивный (`is_active = 0`). Таблица `files`:
+
+| id | org_id | hash | size |
+| :--- | :--- | :--- | :--- |
+| 10 | 1 | `h1` | 300 |
+| 11 | 1 | `h1` | 300 |
+| 12 | 1 | `h2` | 500 |
+| 20 | 2 | `h9` | 100 |
+| 21 | 2 | `h9` | 100 |
+
+**Пошаговое выполнение:**
+1. Подзапрос `(SELECT id FROM orgs WHERE is_active = 1)` возвращает `{1}`.
+2. `WHERE org_id IN (...)` **до группировки** отсекает файлы архивного клиента (`id` 20 и 21). Остаются строки 10, 11, 12.
+3. `GROUP BY org_id, hash` формирует две группы:
+   - `(1, 'h1')` → `COUNT(*) = 2`, `MIN(id) = 10`, `SUM(size) = 600`
+   - `(1, 'h2')` → `COUNT(*) = 1`, `MIN(id) = 12`, `SUM(size) = 500`
+4. `HAVING COUNT(*) > 1` удаляет уникальную группу `(1, 'h2')`.
+5. **Итог:** `keep_id = 10` (самая ранняя копия, которую оставляем, а остальные с `id > keep_id` можно удалить):
+
+| org_id | hash | dup_count | keep_id | total_bytes |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `h1` | 2 | 10 | 600 |
+""",
             "official_docs": {
                 "title": "PostgreSQL Docs: Subquery Expressions (EXISTS / IN)",
                 "url": "https://www.postgresql.org/docs/current/functions-subquery.html",
@@ -599,7 +724,7 @@ ORDER BY chat_id ASC;""",
                 "ru_explanation": "EXISTS останавливается на первом найденном совпадении (short-circuit) и не ломается от NULL-значений, в отличие от NOT IN.",
             },
             "notebook_prompt": {
-                "note_number": "M3-04",
+                "note_number": "M5-04",
                 "title": "Ловушка NOT IN + NULL vs NOT EXISTS",
                 "what_to_draw": "Нарисуй `x NOT IN (1, 2, NULL)` -> `x != 1 AND x != 2 AND x != NULL` -> `UNKNOWN` (пустой результат) и рядом безопасный `NOT EXISTS`.",
                 "why_it_matters": "Классический вопрос на Senior SQL интервью: один случайный NULL в колонке может молча обнулить весь отчёт, если использован NOT IN.",
@@ -622,12 +747,16 @@ ORDER BY chat_id ASC;""",
    - `total_bytes` (`SUM(bytes)`)
 5. Отсортируй по `dup_count DESC, tenant_id ASC, content_hash ASC`.
 """,
-            "starter_code": """SELECT
+            "starter_code": """-- Шаг 1: Добавь колонки keep_id (MIN(id)) и total_bytes (SUM(bytes))
+SELECT
     tenant_id,
     content_hash,
     COUNT(*) AS dup_count
 FROM documents
-GROUP BY tenant_id, content_hash;
+-- Шаг 2: В WHERE оставь только документы активных тенантов через подзапрос IN (SELECT id FROM tenants WHERE is_active = 1)
+GROUP BY tenant_id, content_hash
+-- Шаг 3: В HAVING оставь только дубликаты (COUNT(*) > 1) и добавь ORDER BY dup_count DESC, tenant_id ASC, content_hash ASC
+;
 """,
             "reference_solution": """SELECT
     tenant_id,
@@ -706,18 +835,37 @@ ORDER BY dup_count DESC, tenant_id ASC, content_hash ASC;""",
             ],
         },
         {
-            "id": "m3-l5-repository-pattern",
+            "id": "m5-l5-repository-pattern",
             "order": 5,
             "title": "Repository Pattern: параметризованные запросы и транзакции",
             "lesson_type": "python",
             "xp": 150,
             "estimated_minutes": 20,
+            "difficulty": "intermediate",
             "theory_markdown": """### Никаких f-строк в SQL: Parameterized Queries & Transactions
 
 В Python-бэкенде (`sqlite3`, `psycopg`, `asyncpg`) действует золотое правило безопасности:
 - **Никогда не подставляй пользовательский ввод через f-строку или `+`!** Даже в `LIKE '%...%'` параметр передаётся через placeholder (`?` в SQLite, `$1` в `asyncpg`, `%s` в `psycopg`). Драйвер отделяет SQL-синтаксис от данных, полностью исключая **SQL Injection**.
 - **Паттерн Repository** инкапсулирует SQL-детали за чистым Python-интерфейсом (`create_chat`, `add_message`, `get_chat_billing`).
 - **Transaction Context Manager** гарантирует ACID-атомарность: если внутри блока `with repo.transaction():` возникло исключение, выполняется `ROLLBACK` и ни одно промежуточное изменение не попадёт в базу.
+""",
+            "worked_example_markdown": """### Мини-пример: bind-параметры против инъекций и откат транзакции
+
+Рассмотрим мини-репозиторий заметок над `sqlite3.connect(":memory:", isolation_level=None)`:
+
+```python
+# 1. ОПАСНО (f-строка): злоумышленник передаёт title = "x'); DROP TABLE notes; --"
+# SQL превращается в две команды, и таблица удаляется!
+
+# 2. БЕЗОПАСНО (placeholder `?`):
+cur = conn.execute("INSERT INTO notes (title) VALUES (?)", (title,))
+```
+SQLite компилирует шаблон `INSERT ... VALUES (?)` заранее, а строку `"x'); DROP TABLE notes; --"` вставляет **как обычный текст** в поле `title`. Для `LIKE` шаблон собирается в Python: `conn.execute("SELECT * FROM notes WHERE title LIKE ?", (f"%{q}%",))`.
+
+**Почему в `add_message` важно проверять `if not self.conn.in_transaction:`:**
+1. Внутри `with repo.transaction():` вызывается `BEGIN` (`conn.in_transaction` становится `True`).
+2. 1-й `add_message(...)` вставляет строку в БД, **не вызывая `commit()`**.
+3. 2-й `add_message(...)` выбрасывает `ValueError` → блок `except` вызывает `self.conn.rollback()` → 1-я строка **полностью исчезает**, и база остаётся консистентной.
 """,
             "official_docs": {
                 "title": "Python sqlite3 Docs: How to use placeholders to bind values",
@@ -726,7 +874,7 @@ ORDER BY dup_count DESC, tenant_id ASC, content_hash ASC;""",
                 "ru_explanation": "Второй аргумент execute() — кортеж или словарь параметров. Даже для LIKE шаблон `%query%` формируется в Python-переменной и передаётся как единый bind-параметр.",
             },
             "notebook_prompt": {
-                "note_number": "M3-05",
+                "note_number": "M5-05",
                 "title": "Анатомия SQL Injection vs Bind Parameter",
                 "what_to_draw": "Сравни два потока: слева f-string склеивает код и данные до парсера SQL; справа AST-парсер компилирует SQL с `?`, а затем безопасно подставляет строку как литерал.",
                 "why_it_matters": "Одна f-строка в поиске по чатам позволяет злоумышленнику прочитать всю таблицу API-ключей или удалить базу.",
@@ -756,16 +904,23 @@ import sqlite3
 class ChatRepository:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
+        # Шаг 1: Настрой self.conn.row_factory = sqlite3.Row для преобразования строк в dict
 
     def init_schema(self) -> None:
+        # Шаг 1: Включи PRAGMA foreign_keys = ON
+        # Шаг 2: Создай таблицы chats и messages через executescript и сделай commit()
         raise NotImplementedError
 
     @contextmanager
     def transaction(self):
+        # Шаг 1: Открой транзакцию через self.conn.execute("BEGIN")
+        # Шаг 2: yield self.conn -> commit() при успехе, rollback() + raise в except
         raise NotImplementedError
         yield
 
     def create_chat(self, user_id: str, title: str) -> dict:
+        # Шаг 1: Выполни параметризованный INSERT INTO chats (user_id, title) VALUES (?, ?)
+        # Шаг 2: Верни {"id": int(cur.lastrowid), "user_id": user_id, "title": title}
         raise NotImplementedError
 
     def add_message(
@@ -776,12 +931,16 @@ class ChatRepository:
         tokens: int,
         cost_usd: float,
     ) -> int:
+        # Шаг 1: Провалидируй role in {"user", "assistant", "system"}, tokens >= 0, cost_usd >= 0
+        # Шаг 2: Вставь запись через VALUES (?, ?, ?, ?, ?), коммить только если not self.conn.in_transaction
         raise NotImplementedError
 
     def find_chats_by_title(self, query: str) -> list[dict]:
+        # Шаг 1: Выполни SELECT ... WHERE title LIKE ? ORDER BY id ASC с параметром (f"%{query}%",)
         raise NotImplementedError
 
     def get_chat_billing(self, chat_id: int) -> dict:
+        # Шаг 1: Посчитай COUNT(*), COALESCE(SUM(tokens), 0), ROUND(COALESCE(SUM(cost_usd), 0.0), 6)
         raise NotImplementedError
 """,
             "reference_solution": """from __future__ import annotations

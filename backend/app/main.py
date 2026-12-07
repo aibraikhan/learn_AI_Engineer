@@ -18,13 +18,14 @@ from .services import (
     ai_gateway,
     audit,
     boss_verifier,
+    error_explainer,
     gamification,
     runner,
     security,
     sql_runner,
 )
 
-WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _get_frontend_dist() -> Path:
@@ -498,6 +499,7 @@ def get_roadmap() -> dict[str, Any]:
                         "order": lesson.order,
                         "title": lesson.title,
                         "lesson_type": lesson.lesson_type,
+                        "difficulty": lesson.difficulty,
                         "xp": lesson.xp,
                         "estimated_minutes": lesson.estimated_minutes,
                         "status": status,
@@ -567,12 +569,15 @@ def get_lesson_detail(lesson_id: str) -> dict[str, Any]:
         "id": lesson.id,
         "module_id": mod.id,
         "module_code": mod.code,
+        "ai_setup_required": mod.ai_setup_required,
         "order": lesson.order,
         "title": lesson.title,
         "lesson_type": lesson.lesson_type,
+        "difficulty": lesson.difficulty,
         "xp": lesson.xp,
         "estimated_minutes": lesson.estimated_minutes,
         "theory_markdown": lesson.theory_markdown,
+        "worked_example_markdown": lesson.worked_example_markdown,
         "official_docs": lesson.official_docs.model_dump(),
         "notebook_prompt": lesson.notebook_prompt.model_dump(),
         "interview_trap": lesson.interview_trap.model_dump(),
@@ -701,12 +706,26 @@ def run_lesson(lesson_id: str, payload: CodePayload, request: Request) -> dict[s
         profile = gamification.build_profile_payload(conn)
 
     can_unlock_solution = prog["status"] == "completed" or prog["attempts"] >= 3
+    sql_diff_hint = sql_result.get("diff_hint") if sql_result else None
+    error_explanations = (
+        []
+        if exec_res["passed"]
+        else error_explainer.explain_pytest_failure(
+            tests=exec_res["tests"],
+            stderr=exec_res["stderr"],
+            stdout=exec_res["stdout"],
+            student_code=payload.code,
+            lesson_type=lesson.lesson_type,
+            sql_diff_hint=sql_diff_hint,
+        )
+    )
     return {
         "passed": exec_res["passed"],
         "execution_ms": exec_res["execution_ms"],
         "stdout": exec_res["stdout"],
         "stderr": exec_res["stderr"],
         "tests": exec_res["tests"],
+        "error_explanations": error_explanations,
         "sql_result": sql_result,
         "xp_awarded": xp_awarded,
         "pure_brain_bonus": pure_brain_bonus,

@@ -1,14 +1,14 @@
-"""Module 7: Production Hybrid RAG & pgvector."""
+"""Module 9: Production Hybrid RAG & pgvector."""
 
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m7-hybrid-rag",
-    "order": 7,
-    "code": "M7",
+    "id": "m9-hybrid-rag",
+    "order": 9,
+    "code": "M9",
     "title": "Production Hybrid RAG и pgvector",
     "subtitle": "Markdown-чанкинг, Cosine Vector Search, Reciprocal Rank Fusion (RRF), Reranking и верификация цитат",
-    "grade_unlocked": "L7-Candidate: Hybrid RAG Architect",
+    "grade_unlocked": "L8: LLM Systems Engineer",
     "skills": [
         "Markdown-Aware Semantic Chunking",
         "Cosine Similarity & pgvector <=>",
@@ -18,7 +18,7 @@ MODULE: dict = {
     ],
     "ai_setup_required": "optional_gemini_or_gguf",
     "boss": {
-        "id": "boss-m7",
+        "id": "boss-m9",
         "title": "NexusAI Hybrid RAG Retriever & Citation Engine",
         "workspace_dir": "student_workspace/nexus_ai/stage_7_rag",
         "xp_reward": 300,
@@ -113,12 +113,13 @@ def test_grounded_context_and_citation_verifier():
     },
     "lessons": [
         {
-            "id": "m7-l1-markdown-chunker",
+            "id": "m9-l1-markdown-chunker",
             "order": 1,
             "title": "Markdown-Aware Semantic Chunker с метаданными секций",
             "lesson_type": "python",
             "xp": 120,
             "estimated_minutes": 25,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Почему наивный `text[i:i+500]` ломает RAG\n\n"
                 "Наивная нарезка фиксированным окном рвёт абзацы и отделяет заголовок (`## Pricing`) от таблицы под ним. "
@@ -128,6 +129,23 @@ def test_grounded_context_and_citation_verifier():
                 "2. Не смешивает разные секции в одном чанке.\n"
                 "3. Нарезает по границам абзацев (`\\n\\n`) в пределах `chunk_size`, а слишком длинные абзацы режет скользящим окном с `overlap`."
             ),
+            "worked_example_markdown": (
+                "**Вход:** `doc_id = 'api'`, `chunk_size = 40`, `overlap = 10`, текст:\n"
+                "```markdown\n"
+                "# Auth\n\n"
+                "Use Bearer tokens.\n\n"
+                "## Refresh\n\n"
+                "Tokens expire in 15m.\n"
+                "```\n\n"
+                "**Разбор по шагам:**\n"
+                "1. Заголовок `# Auth` (уровень 1): стек `{1: 'Auth'}` → `section = 'Auth'`. Абзац `'Use Bearer tokens.'` (18 симв. <= 40) образует 1-й фрагмент.\n"
+                "2. Заголовок `## Refresh` (уровень 2): стек `{1: 'Auth', 2: 'Refresh'}` → `section = 'Auth > Refresh'`. Секция сменилась, поэтому новый текст **никогда не склеивается** со старым чанком.\n"
+                "3. Если бы дальше встретился `# Billing`, ключи `>= 1` удаляются из стека и остаётся `'Billing'`.\n"
+                "4. Длинный абзац на 95 символов резался бы окном ширины `40` с шагом `40 - 10 = 30`: срезы `[0:40]`, `[30:70]`, `[60:95]`.\n\n"
+                "**Ожидаемый вывод:**\n"
+                "- `{'chunk_id': 'api#0', 'section': 'Auth', 'chunk_index': 0, 'text': 'Use Bearer tokens.'}`\n"
+                "- `{'chunk_id': 'api#1', 'section': 'Auth > Refresh', 'chunk_index': 1, 'text': 'Tokens expire in 15m.'}`"
+            ),
             "official_docs": {
                 "title": "RAG Chunking Strategies — Structure-Aware Splitting",
                 "url": "https://www.postgresql.org/docs/current/textsearch.html",
@@ -135,7 +153,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "Привязка каждого чанка к `doc_id` и `section` позволяет позже делать citation-ссылки и фильтровать поиск по разделам.",
             },
             "notebook_prompt": {
-                "note_number": "M7-01",
+                "note_number": "M9-01",
                 "title": "Markdown-Aware Chunking",
                 "what_to_draw": "Дерево Markdown (# -> ## -> ###) и превращение веток в чанки с полями {chunk_id, doc_id, section, text} без смешивания секций.",
                 "why_it_matters": "Качество retrieval на 70% определяется качеством чанкинга: мусор на входе даёт мусор на выходе даже с лучшей LLM.",
@@ -167,6 +185,10 @@ def test_grounded_context_and_citation_verifier():
                 "    chunk_size: int = 300,\n"
                 "    overlap: int = 50,\n"
                 ") -> list[dict]:\n"
+                "    # Шаг 1: проверьте chunk_size > 0 и 0 <= overlap < chunk_size (иначе ValueError); пустой text -> []\n"
+                "    # Шаг 2: разберите строки, обновляя стек заголовков уровня 1..6 и группируя абзацы по секциям\n"
+                "    # Шаг 3: внутри каждой секции склеивайте абзацы <= chunk_size, а длинные абзацы режьте шагом chunk_size - overlap\n"
+                "    # Шаг 4: пронумеруйте непустые чанки (chunk_id=f'{doc_id}#{idx}', chunk_index=idx)\n"
                 "    raise NotImplementedError('Implement chunk_markdown')\n"
             ),
             "reference_solution": (
@@ -291,12 +313,13 @@ def test_grounded_context_and_citation_verifier():
             ],
         },
         {
-            "id": "m7-l2-vector-cosine-pgvector",
+            "id": "m9-l2-vector-cosine-pgvector",
             "order": 2,
             "title": "Dense Vector Math: Cosine Similarity и pgvector <=>",
             "lesson_type": "python",
             "xp": 130,
             "estimated_minutes": 20,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Как работает векторный поиск в `pgvector`\n\n"
                 "Эмбеддинги представляют смысл текста в виде плотного вектора `float` (например, размерности 768 или 1536). "
@@ -305,6 +328,18 @@ def test_grounded_context_and_citation_verifier():
                 "где `cosine_similarity(a, b) = dot(a, b) / (||a|| * ||b||)`. Чем меньше `distance` (ближе к `0.0`), тем ближе смысл.\n"
                 "Знание этой математики на чистом `math` позволяет отлаживать индекс `HNSW`/`IVFFlat` и писать unit-тесты без поднятого Postgres."
             ),
+            "worked_example_markdown": (
+                "**Вход:** запрос `q = [3.0, 4.0]` (длина `||q|| = sqrt(9 + 16) = 5.0`), `min_similarity = 0.5`, записи:\n"
+                "- `A`: `[3.0, 4.0]` (`||A|| = 5.0`)\n"
+                "- `B`: `[0.0, 5.0]` (`||B|| = 5.0`)\n"
+                "- `C`: `[-3.0, -4.0]` (`||C|| = 5.0`)\n\n"
+                "**Разбор по шагам:**\n"
+                "1. Для `A`: `dot = 3*3 + 4*4 = 25` → `similarity = 25 / (5 * 5) = 1.0` → `distance = 1.0 - 1.0 = 0.0`.\n"
+                "2. Для `B`: `dot = 3*0 + 4*5 = 20` → `similarity = 20 / 25 = 0.8` → `distance = 1.0 - 0.8 = 0.2`.\n"
+                "3. Для `C`: `dot = -25` → `similarity = -1.0 < 0.5` → отфильтровывается по `min_similarity`.\n"
+                "4. Сортируем оставшихся по `(distance, id)` по возрастанию.\n\n"
+                "**Ожидаемый вывод:** `[{'id': 'A', 'similarity': 1.0, 'distance': 0.0, ...}, {'id': 'B', 'similarity': 0.8, 'distance': 0.2, ...}]`."
+            ),
             "official_docs": {
                 "title": "pgvector — Cosine Distance (<=>) & HNSW",
                 "url": "https://github.com/pgvector/pgvector#querying",
@@ -312,7 +347,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "В pgvector индекс `vector_cosine_ops` ускоряет именно оператор `<=>` (меньше = ближе), а `1 - distance` переводит его в привычную схожесть от -1 до 1.",
             },
             "notebook_prompt": {
-                "note_number": "M7-02",
+                "note_number": "M9-02",
                 "title": "Cosine Similarity & pgvector <=>",
                 "what_to_draw": "Два вектора под углом theta, формулу dot/(||a||*||b||) и шкалу pgvector distance: 0.0 (идентично) -> 1.0 (ортогонально) -> 2.0 (противоположно).",
                 "why_it_matters": "Классический вопрос на собеседовании: разница между cosine similarity, dot product и L2 distance.",
@@ -339,6 +374,9 @@ def test_grounded_context_and_citation_verifier():
             "starter_code": (
                 "import math\n\n\n"
                 "def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:\n"
+                "    # Шаг 1: проверьте, что векторы не пусты и имеют одинаковую длину (иначе ValueError)\n"
+                "    # Шаг 2: вычислите нормы norm_a и norm_b через math.sqrt; при нулевой норме верните 0.0\n"
+                "    # Шаг 3: посчитайте скалярное произведение sum(a * b) и разделите на (norm_a * norm_b)\n"
                 "    raise NotImplementedError('Implement cosine_similarity')\n\n\n"
                 "def pgvector_cosine_search(\n"
                 "    query_vec: list[float],\n"
@@ -346,6 +384,9 @@ def test_grounded_context_and_citation_verifier():
                 "    top_k: int = 3,\n"
                 "    min_similarity: float | None = None,\n"
                 ") -> list[dict]:\n"
+                "    # Шаг 1: для каждой записи посчитайте sim = cosine_similarity(...) и отсеките по min_similarity\n"
+                "    # Шаг 2: сохраните similarity и distance = 1.0 - sim\n"
+                "    # Шаг 3: отсортируйте по (distance, id) и верните срез [:top_k]\n"
                 "    raise NotImplementedError('Implement pgvector_cosine_search')\n"
             ),
             "reference_solution": (
@@ -420,12 +461,13 @@ def test_grounded_context_and_citation_verifier():
             ],
         },
         {
-            "id": "m7-l3-reciprocal-rank-fusion",
+            "id": "m9-l3-reciprocal-rank-fusion",
             "order": 3,
             "title": "Hybrid Search: Sparse + Dense и Reciprocal Rank Fusion (RRF)",
             "lesson_type": "python",
             "xp": 140,
             "estimated_minutes": 25,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Зачем объединять BM25 и Vector Search через RRF\n\n"
                 "Векторный поиск отлично ловит синонимы (*'как продлить подписку'* -> *'billing renewal'*), но промахивается по точным кодам ошибок (`ERR_409_CONFLICT`, `CVE-2026-101`, артикулам).\n"
@@ -434,6 +476,20 @@ def test_grounded_context_and_citation_verifier():
                 "`RRF_score(d) = sum_{r in rankings} 1 / (k + rank_r(d))`, где `k = 60` (сглаживание) и `rank` начинается с `1`.\n\n"
                 "Документ, попавший в топ сразу обоих поисков, получает максимальный суммарный балл."
             ),
+            "worked_example_markdown": (
+                "**1. Числовой пример `keyword_search` (IDF-взвешивание):**\n"
+                "Пусть в базе `N = 3` документа, а запрос `'err_42 timeout'`:\n"
+                "- `'timeout'` есть в `df = 2` доках → `idf = 1 + ln((3+1)/(2+1)) = 1 + ln(4/3) ≈ 1.288`.\n"
+                "- Редкий токен `'err_42'` есть лишь в `df = 1` доке → `idf = 1 + ln((3+1)/(1+1)) = 1 + ln(2) ≈ 1.693` (весит больше!).\n\n"
+                "**2. Числовой пример `reciprocal_rank_fusion` (`k = 60`):**\n"
+                "- Dense ранжирование: `['c2', 'c1', 'c3']` (ранги `c2=1, c1=2, c3=3`)\n"
+                "- Sparse ранжирование: `['c1', 'c4', 'c2']` (ранги `c1=1, c4=2, c2=3`)\n\n"
+                "Считаем сумму `1 / (60 + rank)`:\n"
+                "- `c1`: `1/(60+2) + 1/(60+1) = 0.01613 + 0.01639 = 0.03252` → **1 место!**\n"
+                "- `c2`: `1/(60+1) + 1/(60+3) = 0.01639 + 0.01587 = 0.03226` → **2 место**\n"
+                "- `c4`: `1/(60+2) = 0.01613`, `c3`: `1/(60+3) = 0.01587`.\n\n"
+                "**Ожидаемый вывод:** порядок `['c1', 'c2', 'c4', 'c3']` — `c1` победил, потому что попал в топ обоих списков."
+            ),
             "official_docs": {
                 "title": "Reciprocal Rank Fusion (Cormack et al.) & Hybrid Search",
                 "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/rrf.html",
@@ -441,7 +497,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "RRF использует только порядковые ранги (1, 2, 3...), поэтому не нужно нормализовать косинусную близость [0..1] с неограниченным BM25 score.",
             },
             "notebook_prompt": {
-                "note_number": "M7-03",
+                "note_number": "M9-03",
                 "title": "Reciprocal Rank Fusion (RRF)",
                 "what_to_draw": "Два списка [Dense Rank] и [BM25 Rank] -> Формула 1/(60+rank) -> Объединённый Top-K рейтинг.",
                 "why_it_matters": "Гибридный поиск с RRF в среднем поднимает recall@5 на 15–25% по сравнению с чистым vector search.",
@@ -470,12 +526,18 @@ def test_grounded_context_and_citation_verifier():
                 "import math\n"
                 "import re\n\n\n"
                 "def keyword_search(query: str, docs: list[dict], top_k: int = 5) -> list[dict]:\n"
+                "    # Шаг 1: токенизируйте query в множество уникальных слов; если пусто или нет docs -> []\n"
+                "    # Шаг 2: посчитайте df по документам и сумму tf * (1 + math.log((N + 1) / (df + 1)))\n"
+                "    # Шаг 3: оставьте score > 0, отсортируйте по (-score, id) и верните [:top_k]\n"
                 "    raise NotImplementedError('Implement keyword_search')\n\n\n"
                 "def reciprocal_rank_fusion(\n"
                 "    ranked_lists: list[list[str]],\n"
                 "    k: int = 60,\n"
                 "    top_n: int | None = None,\n"
                 ") -> list[dict]:\n"
+                "    # Шаг 1: для каждого списка идите с rank=1 (игнорируя дубли в рамках одного списка через seen)\n"
+                "    # Шаг 2: прибавляйте 1.0 / (k + rank) к общему баллу каждого doc_id\n"
+                "    # Шаг 3: отсортируйте по (-rrf_score, id) и обрежьте до top_n (если задано)\n"
                 "    raise NotImplementedError('Implement reciprocal_rank_fusion')\n"
             ),
             "reference_solution": (
@@ -558,12 +620,13 @@ def test_grounded_context_and_citation_verifier():
             ],
         },
         {
-            "id": "m7-l4-rerank-dedup",
+            "id": "m9-l4-rerank-dedup",
             "order": 4,
             "title": "Cross-Encoder Reranking, порог релевантности и дедупликация",
             "lesson_type": "python",
             "xp": 150,
             "estimated_minutes": 25,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Второй этап RAG — Reranking и очистка шума\n\n"
                 "Bi-encoder (обычный embedding) кодирует запрос и документ **по отдельности**, поэтому быстр, но груб. "
@@ -572,6 +635,19 @@ def test_grounded_context_and_citation_verifier():
                 "1. **Low-signal noise**: если в базе вообще нет ответа, топ-5 всё равно вернётся — нужен отсекающий порог `min_score`.\n"
                 "2. **Overlapping neighbors**: из-за `overlap` или копипаста в документации соседние чанки часто дублируют друг друга — нужна дедупликация (например, по токенному **Jaccard similarity**)."
             ),
+            "worked_example_markdown": (
+                "**Вход:** `min_score = 0.5`, `similarity_threshold = 0.75`, `top_k = 2`, кандидаты после `scorer_fn`:\n"
+                "- `c1`: `'redis cache ttl setup guide'` (`score = 0.90`)\n"
+                "- `c2`: `'redis cache ttl setup'` (`score = 0.85`)\n"
+                "- `c3`: `'postgres hnsw index'` (`score = 0.70`)\n"
+                "- `c4`: `'unrelated weather note'` (`score = 0.20`)\n\n"
+                "**Разбор по шагам:**\n"
+                "1. Порог `score >= 0.5` отбрасывает `c4` (`0.20`). Остаётся порядок `[c1, c2, c3]`.\n"
+                "2. Берём `c1` (`{'redis', 'cache', 'ttl', 'setup', 'guide'}` — 5 слов).\n"
+                "3. Проверяем `c2` (`{'redis', 'cache', 'ttl', 'setup'}` — 4 слова): пересечение `4`, объединение `5`, `Jaccard = 4 / 5 = 0.80 >= 0.75` → **дубль, пропускаем!**\n"
+                "4. Проверяем `c3` vs `c1`: `Jaccard = 0 / 8 = 0.0 < 0.75` → **принимаем!** Набрано `top_k = 2`.\n\n"
+                "**Ожидаемый вывод:** `[{'id': 'c1', ..., 'rerank_score': 0.90}, {'id': 'c3', ..., 'rerank_score': 0.70}]` (исходные словари не мутированы)."
+            ),
             "official_docs": {
                 "title": "Two-Stage Retrieval: Bi-Encoder + Cross-Encoder Reranking",
                 "url": "https://www.sbert.net/examples/applications/retrieve_rerank/README.html",
@@ -579,7 +655,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "Двухэтапный поиск (Retrieve 20–50 -> Rerank & Deduplicate to Top-5) экономит токены контекста и снижает вероятность отвлечения модели шумом.",
             },
             "notebook_prompt": {
-                "note_number": "M7-04",
+                "note_number": "M9-04",
                 "title": "Two-Stage Retrieval & Dedup",
                 "what_to_draw": "Воронку: Top-50 RRF -> Cross-Encoder Scorer -> Threshold Filter (>= min_score) -> Jaccard Dedup -> Top-5 Clean Context.",
                 "why_it_matters": "Передача дублей или нерелевантного мусора в промпт вызывает эффект 'Lost in the Middle' и увеличивает стоимость.",
@@ -622,6 +698,9 @@ def test_grounded_context_and_citation_verifier():
                 "    similarity_threshold: float = 0.8,\n"
                 "    top_k: int = 5,\n"
                 ") -> list[dict]:\n"
+                "    # Шаг 1: оцените каждого кандидата через scorer_fn(query, content) и отфильтруйте score < min_score\n"
+                "    # Шаг 2: отсортируйте прошедших по (-score, id), создавая копии dict(c) с полем 'rerank_score'\n"
+                "    # Шаг 3: набирайте кандидатов до top_k, пропуская тех, у кого Jaccard по словам >= similarity_threshold с уже принятыми\n"
                 "    raise NotImplementedError('Implement rerank_and_filter')\n"
             ),
             "reference_solution": (
@@ -703,18 +782,29 @@ def test_grounded_context_and_citation_verifier():
             ],
         },
         {
-            "id": "m7-l5-grounded-citations",
+            "id": "m9-l5-grounded-citations",
             "order": 5,
             "title": "Grounded RAG Prompt Assembler и Citation Verifier",
             "lesson_type": "python",
             "xp": 160,
             "estimated_minutes": 30,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Защита от галлюцинаций в ответах RAG\n\n"
                 "Даже с идеальным retriever'ом LLM может додумать факт из предобучения и поставить фейковую ссылку `[doc99]` или ответить уверенно при пустом контексте.\n\n"
                 "Production-паттерн **Grounded RAG**:\n"
                 "1. **Assembler (`build_grounded_prompt`)**: нумерует каждый чанк тегом `[doc_id]` в пределах бюджета символов и явно инструктирует модель отвечать *только* по источникам, иначе говорить `'I don't know'`.\n"
                 "2. **Post-check (`verify_citations`)**: парсит все `[id]` из ответа модели, сверяет с белым списком `allowed_doc_ids` и отлавливает `hallucinated_citations` (выдуманные ID) или ответы без каких-либо ссылок/отказа."
+            ),
+            "worked_example_markdown": (
+                "**Вход для `verify_citations`:** `allowed_doc_ids = {'doc1', 'doc2'}`.\n\n"
+                "- **Кейс A (выдуманная ссылка):** `answer = 'Лимит 100 RPS [doc1], кэш 5м [doc1] и выдумка [doc99].'`\n"
+                "  - Regex находит `['doc1', 'doc1', 'doc99']` → дедупликация в порядке появления: `valid_citations = ['doc1']`, `hallucinated_citations = ['doc99']`.\n"
+                "  - `abstained = False`, `is_grounded = False` (есть фейковый ID `[doc99]`).\n"
+                "- **Кейс B (честный отказ):** `answer = \"I don't know based on the provided context.\"`\n"
+                "  - `valid_citations = []`, `hallucinated_citations = []`, `abstained = True` → `is_grounded = True`.\n"
+                "- **Кейс C (голословный ответ без ссылок):** `answer = 'Лимит 100 RPS.'` → `is_grounded = False`.\n\n"
+                "*Для `build_grounded_prompt`:* блоки `f'[{id}] {body}'` склеиваются через `'\\n\\n'` (+2 символа на разделитель), пока помещаются в `max_context_chars`."
             ),
             "official_docs": {
                 "title": "Grounded Generation & Attribution Verification",
@@ -723,7 +813,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "Детерминированная проверка цитат после генерации не даёт пользователю увидеть выдуманные источники и служит сигналом для fallback/retry.",
             },
             "notebook_prompt": {
-                "note_number": "M7-05",
+                "note_number": "M9-05",
                 "title": "Grounded Prompt & Citation Verifier",
                 "what_to_draw": "Поток: Top-K Chunks -> Prompt [id] blocks -> LLM Answer -> Regex [id] Extractor -> Diff vs allowed_ids -> [Pass | Block Hallucination].",
                 "why_it_matters": "В корпоративном AI (legal, fintech, medical) непроверенная ссылка хуже, чем честный отказ.",
@@ -732,7 +822,7 @@ def test_grounded_context_and_citation_verifier():
                 "question": "Если модель поставила валидный `[doc1]`, гарантирует ли это 100% правдивость текста перед ссылкой?",
                 "ideal_answer": (
                     "Нет! Regex-верификатор проверяет только существование ID источника (отсутствие выдуманных ссылок). "
-                    "Семантическую верность (faithfulness) проверяют отдельным LLM-as-a-Judge или NLI-классификатором (тема M8)."
+                    "Семантическую верность (faithfulness) проверяют отдельным LLM-as-a-Judge или NLI-классификатором (тема M10)."
                 ),
             },
             "task_markdown": (
@@ -756,8 +846,13 @@ def test_grounded_context_and_citation_verifier():
                 "    chunks: list[dict],\n"
                 "    max_context_chars: int = 2000,\n"
                 ") -> str:\n"
+                "    # Шаг 1: формируйте блоки f'[{c[\"id\"]}] {body}' и добавляйте их, пока сумма длин + разделителей '\\n\\n' <= max_context_chars\n"
+                "    # Шаг 2: верните промпт с инструкцией цитировать [doc_id] / говорить \"I don't know\", контекстом и Question: {query}\n"
                 "    raise NotImplementedError('Implement build_grounded_prompt')\n\n\n"
                 "def verify_citations(answer: str, allowed_doc_ids: Iterable[str]) -> dict:\n"
+                "    # Шаг 1: вытащите ссылки r'\\[([A-Za-z0-9_.:-]+)\\]' и дедуплицируйте в порядке появления\n"
+                "    # Шаг 2: разложите на valid_citations и hallucinated_citations, проверьте abstained (\"i don't know\" / \"не знаю\")\n"
+                "    # Шаг 3: вычислите is_grounded = (not hallucinated) and (bool(valid) or abstained)\n"
                 "    raise NotImplementedError('Implement verify_citations')\n"
             ),
             "reference_solution": (

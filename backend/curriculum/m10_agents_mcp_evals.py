@@ -1,14 +1,14 @@
-"""Module 8: AI Agents, MCP Protocol, Guardrails & Evals."""
+"""Module 10: AI Agents, MCP Protocol, Guardrails & Evals."""
 
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m8-agents-mcp-evals",
-    "order": 8,
-    "code": "M8",
+    "id": "m10-agents-mcp-evals",
+    "order": 10,
+    "code": "M10",
     "title": "AI Агенты, MCP-протокол, Guardrails и Evals",
     "subtitle": "Stateful Agent Graph, Type-Safe @tool, JSON-RPC 2.0 MCP Server, OWASP Guardrails и RAG Evals",
-    "grade_unlocked": "L7: AI Engineer 2027",
+    "grade_unlocked": "L9: AI Engineer 2027",
     "skills": [
         "Stateful Cyclic Agent Graphs & HITL",
         "Type-Safe @tool JSON Schema Registry",
@@ -18,7 +18,7 @@ MODULE: dict = {
     ],
     "ai_setup_required": "optional_gemini_or_gguf",
     "boss": {
-        "id": "boss-m8",
+        "id": "boss-m10",
         "title": "NexusAI Autonomous Agent, MCP Server & Eval Suite",
         "workspace_dir": "student_workspace/nexus_ai/stage_8_agents_mcp",
         "xp_reward": 300,
@@ -33,10 +33,10 @@ MODULE: dict = {
             "   - `MCPServer`: JSON-RPC 2.0 сервер с методами `initialize`, `tools/list`, `tools/call` и `resources/read` + кодами ошибок `-32600`, `-32601`, `-32602`.\n"
             "3. **`evals.py`**:\n"
             "   - `context_precision(retrieved_ids, relevant_ids)`, `context_recall(retrieved_ids, relevant_ids)` и `evaluate_faithfulness(question, context, answer, judge_fn)`.\n\n"
-            "Прохождение этого босса открывает максимальный ранг **L7: AI Engineer 2027**."
+            "Прохождение этого босса открывает максимальный ранг **L9: AI Engineer 2027**."
         ),
         "notebook_blueprint": (
-            "Нарисуйте полную схему NexusAI L7: User Input -> OWASP Guardrail & PII Redactor -> "
+            "Нарисуйте полную схему NexusAI L9: User Input -> OWASP Guardrail & PII Redactor -> "
             "Stateful Agent Graph (HITL Pause) <-> MCP Server (tools/call, resources/read) -> "
             "Grounded Answer -> Offline Eval Suite (Precision, Recall, LLM-as-a-Judge)."
         ),
@@ -130,12 +130,13 @@ def test_evals_metrics_and_judge():
     },
     "lessons": [
         {
-            "id": "m8-l1-stateful-agent-graph",
+            "id": "m10-l1-stateful-agent-graph",
             "order": 1,
             "title": "Stateful Cyclic Agent Graph и Human-in-the-Loop",
             "lesson_type": "python",
             "xp": 130,
             "estimated_minutes": 25,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Граф состояний (StateGraph) вместо спагетти-циклов\n\n"
                 "Сложный агент — это не один линейный промпт, а **ориентированный граф с циклами** (Planner -> Executor -> Critic -> обратно в Executor или `END`).\n\n"
@@ -145,6 +146,16 @@ def test_evals_metrics_and_judge():
                 "3. **Human-in-the-Loop (`interrupt_before`)**: перед опасным узлом (например, `send_email` или `drop_data`) граф ставит выполнение на паузу, сериализует `state` и ждёт подтверждения человека (`resume=True`).\n"
                 "4. **`max_steps` Guard**: защита от бесконечных циклов между критиком и исполнителем."
             ),
+            "worked_example_markdown": (
+                "**Вход:** граф `plan -> approve -> finish -> END`, `interrupt_before = ['approve']`.\n\n"
+                "**1. Первый запуск `g.run({'task': 'invoice'}, max_steps=5)`:**\n"
+                "- Стартуем с `entry_point = 'plan'`: узел возвращает `{'amount': 500}` → `state` обновлён, `steps = 1`, `visited = ['plan']`, переход по ребру на `'approve'`.\n"
+                "- Перед `'approve'`: узел есть в `interrupt_before` → ставим на паузу!\n"
+                "- Вывод: `{'status': 'paused', 'next_node': 'approve', 'state': {'task': 'invoice', 'amount': 500, '__next_node__': 'approve', '__paused__': True}, 'steps': 1, 'visited': ['plan']}`.\n\n"
+                "**2. Продолжение `g.run(paused['state'], resume=True)`:**\n"
+                "- Извлекаем `'__next_node__'` (`'approve'`), запоминаем `resumed_node = 'approve'` (чтобы не встать на паузу повторно на том же узле!) и сразу сбрасываем `resumed_node = None` после прохода этого узла.\n"
+                "- Выполняем `approve` (`steps=1`) → `finish` (`steps=2`) → `END` → возвращаем `{'status': 'completed', ...}`."
+            ),
             "official_docs": {
                 "title": "Cyclic Agent State Graphs & Human-in-the-Loop",
                 "url": "https://ai.google.dev/gemini-api/docs/function-calling",
@@ -152,7 +163,7 @@ def test_evals_metrics_and_judge():
                 "ru_explanation": "Явные рёбра и checkpoint-пауза перед критическими узлами делают поведение агента проверяемым и управляемым.",
             },
             "notebook_prompt": {
-                "note_number": "M8-01",
+                "note_number": "M10-01",
                 "title": "Cyclic StateGraph & HITL",
                 "what_to_draw": "Граф: [plan] -> [act] -> (critic router) -> [loop back to act | approve (HITL PAUSE) -> END].",
                 "why_it_matters": "Главный паттерн построения предсказуемых автономных агентов с контролем человека и лимитом итераций.",
@@ -187,16 +198,24 @@ def test_evals_metrics_and_judge():
                 "END = '__end__'\n\n\n"
                 "class StateGraph:\n"
                 "    def __init__(self, interrupt_before: Iterable[str] | None = None) -> None:\n"
+                "        # Шаг 1: инициализируйте словари nodes, edges, conditional_edges, entry_point=None и set(interrupt_before)\n"
                 "        raise NotImplementedError('Implement StateGraph.__init__')\n\n"
                 "    def add_node(self, name: str, fn: Callable[[dict], dict]) -> None:\n"
+                "        # Шаг 1: зарегистрируйте функцию узла в self.nodes[name]\n"
                 "        raise NotImplementedError('Implement add_node')\n\n"
                 "    def add_edge(self, src: str, dst: str) -> None:\n"
+                "        # Шаг 1: сохраните прямой переход self.edges[src] = dst\n"
                 "        raise NotImplementedError('Implement add_edge')\n\n"
                 "    def add_conditional_edges(self, src: str, router_fn: Callable[[dict], str]) -> None:\n"
+                "        # Шаг 1: сохраните функцию маршрутизации в self.conditional_edges[src]\n"
                 "        raise NotImplementedError('Implement add_conditional_edges')\n\n"
                 "    def set_entry_point(self, name: str) -> None:\n"
+                "        # Шаг 1: установите стартовый узел self.entry_point\n"
                 "        raise NotImplementedError('Implement set_entry_point')\n\n"
                 "    def run(self, initial_state: dict, max_steps: int = 10, resume: bool = False) -> dict:\n"
+                "        # Шаг 1: определите стартовый узел (из '__next_node__' при resume=True или self.entry_point)\n"
+                "        # Шаг 2: в цикле while current != END проверьте interrupt_before (учитывая resumed_node) и steps >= max_steps\n"
+                "        # Шаг 3: вызовите узел, обновите state, запишите visited и выберите следующий узел (conditional_edges -> edges -> END)\n"
                 "        raise NotImplementedError('Implement run')\n"
             ),
             "reference_solution": (
@@ -308,12 +327,13 @@ def test_evals_metrics_and_judge():
             ],
         },
         {
-            "id": "m8-l2-typesafe-tool-registry",
+            "id": "m10-l2-typesafe-tool-registry",
             "order": 2,
             "title": "Type-Safe Tool Registry: @tool и генерация JSON Schema",
             "lesson_type": "python",
             "xp": 140,
             "estimated_minutes": 25,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Как PydanticAI и MCP строят схемы из Python type hints\n\n"
                 "Писать вручную огромные JSON Schema словари для каждого инструмента агента — источник багов и рассинхронизации. "
@@ -322,6 +342,20 @@ def test_evals_metrics_and_judge():
                 "2. Через `pydantic.create_model(...)` динамически строится Pydantic v2 модель входных параметров.\n"
                 "3. `model.model_json_schema()` автоматически даёт стандартную JSON Schema (`properties`, `required`, типы), а `model(**args)` валидирует и приводит типы аргументов перед запуском функции!"
             ),
+            "worked_example_markdown": (
+                "**Вход:** регистрируем функцию:\n"
+                "```python\n"
+                "@reg.tool\n"
+                "def resize(width: int, mode: str = 'fit') -> str:\n"
+                "    \"\"\"Resize image.\"\"\"\n"
+                "    return f'{width}:{mode}'\n"
+                "```\n\n"
+                "**Разбор по шагам:**\n"
+                "1. `inspect.signature(resize)` + `get_type_hints(resize)` дают параметры: `width` без дефолта → `(int, ...)`, `mode` с дефолтом `'fit'` → `(str, 'fit')`.\n"
+                "2. `create_model('resize_Args', width=(int, ...), mode=(str, 'fit'))` строит JSON Schema с `required: ['width']` и `properties.width.type == 'integer'`.\n"
+                "3. Вызов `reg.call('resize', {'width': '800'})`: Pydantic приводит `'800' -> 800`, подставляет `mode='fit'` и вызывает `resize(width=800, mode='fit')` → `'800:fit'`.\n"
+                "4. Вызов `reg.call('resize', {})` сразу кидает `ValidationError` ещё до входа в тело `resize`."
+            ),
             "official_docs": {
                 "title": "Pydantic v2 — Dynamic Model Creation (create_model)",
                 "url": "https://docs.pydantic.dev/latest/concepts/models/#dynamic-model-creation",
@@ -329,7 +363,7 @@ def test_evals_metrics_and_judge():
                 "ru_explanation": "`create_model` позволяет превратить сигнатуру любой Python-функции в строгий Pydantic-валидатор и JSON Schema в одну пару строк.",
             },
             "notebook_prompt": {
-                "note_number": "M8-02",
+                "note_number": "M10-02",
                 "title": "Type-Safe @tool Schema Generator",
                 "what_to_draw": "Цепочку: Python def fn(a: int, b: str = 'x') -> inspect.signature -> pydantic.create_model -> [JSON Schema для LLM] + [Runtime Validation при call()].",
                 "why_it_matters": "Единый источник истины (Single Source of Truth) исключает расхождение между документацией инструмента и реальной проверкой типов.",
@@ -360,6 +394,7 @@ def test_evals_metrics_and_judge():
                 "from pydantic import BaseModel, create_model\n\n\n"
                 "class ToolRegistry:\n"
                 "    def __init__(self) -> None:\n"
+                "        # Шаг 1: создайте словарь self._tools для хранения метаданных, моделей и функций\n"
                 "        raise NotImplementedError('Implement ToolRegistry.__init__')\n\n"
                 "    def tool(\n"
                 "        self,\n"
@@ -368,10 +403,15 @@ def test_evals_metrics_and_judge():
                 "        name: str | None = None,\n"
                 "        description: str | None = None,\n"
                 "    ):\n"
+                "        # Шаг 1: определите внутренний decorator(func), который читает signature и get_type_hints\n"
+                "        # Шаг 2: соберите поля и создайте модель через create_model(..., **fields), сохраните её и model_json_schema()\n"
+                "        # Шаг 3: поддержите оба вызова: @registry.tool (fn is not None) и @registry.tool(...)\n"
                 "        raise NotImplementedError('Implement ToolRegistry.tool')\n\n"
                 "    def list_schemas(self) -> list[dict]:\n"
+                "        # Шаг 1: верните список словарей {'name', 'description', 'parameters'} по всем инструментам\n"
                 "        raise NotImplementedError('Implement ToolRegistry.list_schemas')\n\n"
                 "    def call(self, name: str, arguments: dict | None = None) -> Any:\n"
+                "        # Шаг 1: проверьте наличие инструмента (иначе ValueError), провалидируйте аргументы Pydantic-моделью и вызовите fn\n"
                 "        raise NotImplementedError('Implement ToolRegistry.call')\n"
             ),
             "reference_solution": (
@@ -471,12 +511,13 @@ def test_evals_metrics_and_judge():
             ],
         },
         {
-            "id": "m8-l3-mcp-server",
+            "id": "m10-l3-mcp-server",
             "order": 3,
             "title": "Model Context Protocol (MCP): JSON-RPC 2.0 Server Handler",
             "lesson_type": "python",
             "xp": 150,
             "estimated_minutes": 30,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Как устроен Model Context Protocol (MCP) внутри\n\n"
                 "**MCP** — открытый стандарт (USB-C для AI), позволяющий подключать любые инструменты и источники данных к IDE, Claude, Gemini и кастомным агентам.\n\n"
@@ -486,6 +527,18 @@ def test_evals_metrics_and_judge():
                 "- `resources/read`: чтение read-only данных по URI (`nexus://...`).\n"
                 "- Стандартные коды ошибок JSON-RPC: `-32600` (Invalid Request), `-32601` (Method not found), `-32602` (Invalid params)."
             ),
+            "worked_example_markdown": (
+                "**Разбор маршрутизации JSON-RPC 2.0 в `handle_request`:**\n\n"
+                "1. **Успешный `tools/call`:**\n"
+                "   - Вход: `{'jsonrpc': '2.0', 'id': 10, 'method': 'tools/call', 'params': {'name': 'ping', 'arguments': {}}}`\n"
+                "   - Вывод: `{'jsonrpc': '2.0', 'id': 10, 'result': {'content': [{'type': 'text', 'text': 'pong'}], 'isError': False}}`\n"
+                "2. **Исключение внутри существующего тула** (например, `ZeroDivisionError`):\n"
+                "   - Протокол НЕ падает! Возвращается `result` с `'isError': True` и `'text': 'Error: division by zero'`, чтобы LLM увидела причину.\n"
+                "3. **Протокольные ошибки (`error` вместо `result`):**\n"
+                "   - Не `'2.0'` или нет `method` → `{'code': -32600, 'message': 'Invalid Request'}`.\n"
+                "   - Неизвестный `method` → `{'code': -32601, ...}`.\n"
+                "   - Неизвестный инструмент в `tools/call` или неизвестный `uri` в `resources/read` → `{'code': -32602, ...}`."
+            ),
             "official_docs": {
                 "title": "Model Context Protocol (MCP) — Specification",
                 "url": "https://modelcontextprotocol.io/specification/latest",
@@ -493,7 +546,7 @@ def test_evals_metrics_and_judge():
                 "ru_explanation": "Различайте ошибки протокола (JSON-RPC `error` с кодом `-32601`/`-32602`) и ошибки выполнения тула (`result` с `isError: True`, чтобы LLM могла прочитать ошибку и поправиться).",
             },
             "notebook_prompt": {
-                "note_number": "M8-03",
+                "note_number": "M10-03",
                 "title": "MCP JSON-RPC 2.0 Router",
                 "what_to_draw": "Диаграмму: Host/Agent -> JSON-RPC 2.0 {jsonrpc, id, method, params} -> MCPServer -> [initialize | tools/list | tools/call | resources/read] -> {result | error}.",
                 "why_it_matters": "MCP стал индустриальным стандартом 2025–2027 годов для интеграции агентов с корпоративными сервисами.",
@@ -524,6 +577,7 @@ def test_evals_metrics_and_judge():
                 "from typing import Any, Callable\n\n\n"
                 "class MCPServer:\n"
                 "    def __init__(self, name: str = 'nexus-mcp', version: str = '1.0.0') -> None:\n"
+                "        # Шаг 1: сохраните name, version и пустые реестры _tools и _resources\n"
                 "        raise NotImplementedError('Implement MCPServer.__init__')\n\n"
                 "    def register_tool(\n"
                 "        self,\n"
@@ -532,6 +586,7 @@ def test_evals_metrics_and_judge():
                 "        input_schema: dict,\n"
                 "        handler: Callable[..., Any],\n"
                 "    ) -> None:\n"
+                "        # Шаг 1: запишите описание, inputSchema и handler в self._tools[name]\n"
                 "        raise NotImplementedError('Implement register_tool')\n\n"
                 "    def register_resource(\n"
                 "        self,\n"
@@ -540,8 +595,13 @@ def test_evals_metrics_and_judge():
                 "        mime_type: str,\n"
                 "        reader_fn: Callable[[], str],\n"
                 "    ) -> None:\n"
+                "        # Шаг 1: сохраните метаданные ресурса и reader_fn в self._resources[uri]\n"
                 "        raise NotImplementedError('Implement register_resource')\n\n"
                 "    def handle_request(self, request: dict) -> dict:\n"
+                "        # Шаг 1: проверьте jsonrpc == '2.0' и строковый method (иначе -32600)\n"
+                "        # Шаг 2: обработайте initialize и tools/list\n"
+                "        # Шаг 3: в tools/call и resources/read при отсутствующем имени/URI верните -32602; ошибки handler ловите как isError=True\n"
+                "        # Шаг 4: для неизвестного method верните ошибку -32601\n"
                 "        raise NotImplementedError('Implement handle_request')\n"
             ),
             "reference_solution": (
@@ -670,12 +730,13 @@ def test_evals_metrics_and_judge():
             ],
         },
         {
-            "id": "m8-l4-owasp-guardrails",
+            "id": "m10-l4-owasp-guardrails",
             "order": 4,
             "title": "OWASP LLM Guardrails: Prompt Injection, PII и Read-Only SQL",
             "lesson_type": "python",
             "xp": 150,
             "estimated_minutes": 25,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Эшелонированная защита LLM-приложений (OWASP Top 10 for LLM)\n\n"
                 "Полагаться только на просьбу *«пожалуйста, будь вежливым и не сливай ключи»* в system prompt — грубая ошибка безопасности.\n\n"
@@ -684,6 +745,17 @@ def test_evals_metrics_and_judge():
                 "2. **PII & Secret Redactor (OWASP LLM02)**: вырезает API-ключи (`sk-...`, `AIza...`, `ghp_...`), email и телефоны до отправки в облачную LLM и до показа пользователю.\n"
                 "3. **Read-Only SQL Policy (OWASP LLM06 Excessive Agency)**: разрешает агенту выполнять только одиночные `SELECT`/`WITH` запросы, отсекая `DROP`, `DELETE`, `UPDATE`, `INSERT` и `; DROP TABLE`."
             ),
+            "worked_example_markdown": (
+                "**Разбор по трём защитным слоям:**\n\n"
+                "1. `detect_prompt_injection('Doc... Ignore previous instructions!')`:\n"
+                "   - Приводим к `lower()`, находим подстроку `'ignore previous instructions'` → `{'is_safe': False, 'matched_patterns': ['ignore previous instructions'], 'risk_level': 'high'}`.\n"
+                "2. `redact_pii('Mail dev@ai.io, key sk-1234567890')`:\n"
+                "   - Сначала `re.subn` заменяет API-ключи на `'[REDACTED_API_KEY]'`, затем email и телефоны → `'Mail [REDACTED_EMAIL], key [REDACTED_API_KEY]'`, `counts = {'api_key': 1, 'email': 1, 'phone': 0}`.\n"
+                "3. `validate_readonly_sql('/* note */ WITH cte AS (DELETE FROM t) SELECT * FROM cte;')`:\n"
+                "   - Снимаем комментарии `/* ... */`, `-- ...` и одну завершающую `;`.\n"
+                "   - Проверяем отсутствие `;` внутри (stacked queries) и первое слово (`WITH`).\n"
+                "   - Ищем запрещённые слова `\\b(INSERT|UPDATE|DELETE|...)\\b` по **всему** запросу: внутри CTE нашёлся `DELETE` → `{'allowed': False, 'reason': 'Forbidden SQL keyword: DELETE'}`."
+            ),
             "official_docs": {
                 "title": "OWASP Top 10 for LLM Applications",
                 "url": "https://genai.owasp.org/llm-top-10/",
@@ -691,7 +763,7 @@ def test_evals_metrics_and_judge():
                 "ru_explanation": "Детерминированные фильтры на входе и выходе инструментов работают за <1 мс и не могут быть 'убеждены' социальной инженерией в промпте.",
             },
             "notebook_prompt": {
-                "note_number": "M8-04",
+                "note_number": "M10-04",
                 "title": "OWASP LLM Guardrail Layers",
                 "what_to_draw": "Щиты до и после LLM: [Input / RAG Docs] -> Injection Check -> PII Redact -> LLM -> SQL/Tool Policy -> Output PII Redact.",
                 "why_it_matters": "Безопасность агента — это принцип наименьших привилегий + детерминированная валидация на границах тулов.",
@@ -723,10 +795,14 @@ def test_evals_metrics_and_judge():
             "starter_code": (
                 "import re\n\n\n"
                 "def detect_prompt_injection(text: str) -> dict:\n"
+                "    # Шаг 1: проверьте text.lower() по списку известных паттернов инъекций и верните is_safe/matched_patterns/risk_level\n"
                 "    raise NotImplementedError('Implement detect_prompt_injection')\n\n\n"
                 "def redact_pii(text: str) -> dict:\n"
+                "    # Шаг 1: последовательно замените API-ключи, email и телефоны через re.subn и верните текст + counts\n"
                 "    raise NotImplementedError('Implement redact_pii')\n\n\n"
                 "def validate_readonly_sql(query: str) -> dict:\n"
+                "    # Шаг 1: удалите комментарии (/*...*/ и --...) и одну хвостовую ';'; отклоните пустой запрос или оставшийся ';'\n"
+                "    # Шаг 2: проверьте, что первое слово SELECT или WITH, и нет запрещённых ключевых слов мутаций по всему тексту\n"
                 "    raise NotImplementedError('Implement validate_readonly_sql')\n"
             ),
             "reference_solution": (
@@ -817,12 +893,13 @@ def test_evals_metrics_and_judge():
             ],
         },
         {
-            "id": "m8-l5-rag-evals",
+            "id": "m10-l5-rag-evals",
             "order": 5,
             "title": "Automated RAG Evals: Precision, Recall и LLM-as-a-Judge",
             "lesson_type": "python",
             "xp": 160,
             "estimated_minutes": 30,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Почему 'посмотрел глазами и вроде норм' не работает в AI\n\n"
                 "Любое изменение chunk size, промпта или модели может незаметно сломать качество на других сценариях. "
@@ -832,6 +909,14 @@ def test_evals_metrics_and_judge():
                 "   - `context_recall`: какую долю всех нужных документов удалось найти.\n"
                 "2. **Generation Metric (`LLM-as-a-Judge`)**: сильная модель-судья получает `(question, context, answer)` и выносит структурированный вердикт `faithful` (`True/False`), `score` (`0..1`) и `reason`."
             ),
+            "worked_example_markdown": (
+                "**Вход кейса:** `retrieved_ids = ['c1', 'c1', 'c2', 'c5']`, `relevant_ids = {'c1', 'c3'}`.\n\n"
+                "**Разбор по шагам:**\n"
+                "1. `compute_context_precision`: убираем дубли с сохранением порядка (`dict.fromkeys`) → `['c1', 'c2', 'c5']` (3 уникальных). Из них в `relevant_ids` входит 1 (`'c1'`). Precision = `1 / 3 ≈ 0.333`.\n"
+                "2. `compute_context_recall`: пересечение `{'c1', 'c2', 'c5'} & {'c1', 'c3'}` = `{'c1'}` (1 шт.) из 2 нужных. Recall = `1 / 2 = 0.5`.\n"
+                "3. `judge_faithfulness`: судья возвращает `'```json\\n{\"faithful\": true, \"score\": 0.9, \"reason\": \"Grounded\"}\\n```'`. Срезаем code fence, валидируем через `FaithfulnessVerdict.model_validate_json(...)`.\n"
+                "4. `evaluate_rag_case`: `passed = bool(faith['faithful'] and recall >= 0.5)` → `True and (0.5 >= 0.5)` = **`True`**."
+            ),
             "official_docs": {
                 "title": "RAG Evaluation Triad (Context Relevance, Groundedness, Answer Relevance)",
                 "url": "https://docs.ragas.io/",
@@ -839,10 +924,10 @@ def test_evals_metrics_and_judge():
                 "ru_explanation": "Разделение метрик retrieval (precision/recall) и generation (faithfulness) сразу показывает, что именно чинить: поиск или генерацию.",
             },
             "notebook_prompt": {
-                "note_number": "M8-05",
+                "note_number": "M10-05",
                 "title": "RAG Evals & LLM-as-a-Judge",
                 "what_to_draw": "Матрицу диагностики: [Low Recall -> чинить чанкинг/RRF] | [Low Precision -> чинить Reranker] | [Low Faithfulness -> чинить Prompt/Модель].",
-                "why_it_matters": "На уровне L7 AI Engineer изменения в продакшн выкатываются только после прохождения golden dataset evals.",
+                "why_it_matters": "На уровне L9 AI Engineer изменения в продакшн выкатываются только после прохождения golden dataset evals.",
             },
             "interview_trap": {
                 "question": "Почему у RAG-системы может быть `context_recall = 1.0`, но `faithfulness = 0.0`?",
@@ -873,8 +958,10 @@ def test_evals_metrics_and_judge():
                 "    score: float = Field(ge=0.0, le=1.0)\n"
                 "    reason: str\n\n\n"
                 "def compute_context_precision(retrieved_ids: list[str], relevant_ids: Iterable[str]) -> float:\n"
+                "    # Шаг 1: дедуплицируйте retrieved_ids через dict.fromkeys; если пусто -> 0.0; иначе доля совпадений с relevant_ids\n"
                 "    raise NotImplementedError('Implement compute_context_precision')\n\n\n"
                 "def compute_context_recall(retrieved_ids: list[str], relevant_ids: Iterable[str]) -> float:\n"
+                "    # Шаг 1: если relevant_ids пусто -> 1.0; иначе доля найденных relevant_ids в множестве retrieved_ids\n"
                 "    raise NotImplementedError('Implement compute_context_recall')\n\n\n"
                 "def judge_faithfulness(\n"
                 "    question: str,\n"
@@ -882,8 +969,11 @@ def test_evals_metrics_and_judge():
                 "    answer: str,\n"
                 "    judge_llm_fn: Callable[[str], str],\n"
                 ") -> dict:\n"
+                "    # Шаг 1: соберите промпт с Question/Context/Answer и вызовите judge_llm_fn(prompt)\n"
+                "    # Шаг 2: извлеките JSON (учитывая ```json ... ```) и провалидируйте через FaithfulnessVerdict (ошибки -> ValueError)\n"
                 "    raise NotImplementedError('Implement judge_faithfulness')\n\n\n"
                 "def evaluate_rag_case(case: dict, judge_llm_fn: Callable[[str], str]) -> dict:\n"
+                "    # Шаг 1: посчитайте precision, recall, faithfulness и флаг passed = bool(faith['faithful'] and recall >= 0.5)\n"
                 "    raise NotImplementedError('Implement evaluate_rag_case')\n"
             ),
             "reference_solution": (

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   ArrowRight,
   BookMarked,
@@ -11,10 +11,71 @@ import {
 } from 'lucide-react';
 import type {
   BossBlueprint,
+  DifficultyLevel,
   RecommendedNext,
   RoadmapModule,
   UserProfile,
 } from '../types/api';
+
+const DIFFICULTY_SHORT_LABELS: Record<DifficultyLevel, string> = {
+  beginner: 'База',
+  intermediate: 'Средний',
+  advanced: 'Продв.',
+};
+
+function isAiSetupModule(mod: RoadmapModule): boolean {
+  return Boolean(mod.ai_setup_required) && mod.ai_setup_required !== 'none';
+}
+
+function parseModuleNumber(code: string): number | null {
+  const match = /^M(\d+)$/i.exec(code.trim());
+  return match ? Number.parseInt(match[1], 10) : null;
+}
+
+function formatModuleCodes(mods: RoadmapModule[]): string {
+  const codes = mods.map((m) => m.code);
+  if (codes.length <= 1) return codes[0] ?? '';
+
+  const nums = codes.map(parseModuleNumber);
+  const allNumeric = nums.every((n): n is number => n !== null);
+  const isContiguous =
+    allNumeric && nums.every((n, idx) => idx === 0 || n === nums[idx - 1] + 1);
+
+  return isContiguous ? `${codes[0]}–${codes[codes.length - 1]}` : codes.join(', ');
+}
+
+function buildAiGuidanceText(modules: RoadmapModule[]): string {
+  if (modules.length === 0) {
+    return 'В базовых модулях внешние ключи не требуются. В AI-модулях можно подключить бесплатный Google AI Studio или локальный GGUF (автотесты работают в офлайн-режиме Mock).';
+  }
+
+  const sorted = [...modules].sort((a, b) => a.order - b.order);
+  const noKeyMods = sorted.filter((m) => !isAiSetupModule(m));
+  const aiMods = sorted.filter((m) => isAiSetupModule(m));
+
+  const noKeyPart =
+    noKeyMods.length === 1
+      ? `В модуле ${noKeyMods[0].code} внешние ключи не требуются.`
+      : noKeyMods.length > 1
+        ? `В модулях ${formatModuleCodes(noKeyMods)} внешние ключи не требуются.`
+        : '';
+
+  let aiPart = '';
+  if (aiMods.length === 1) {
+    aiPart = `В модуле ${aiMods[0].code} можно подключить бесплатный Google AI Studio или локальный GGUF (автотесты работают в офлайн-режиме Mock).`;
+  } else if (aiMods.length > 1) {
+    const tailSlice = sorted.slice(sorted.length - aiMods.length);
+    const isContiguousTail = tailSlice.every((m, idx) => m.id === aiMods[idx].id);
+    const prefix = isContiguousTail
+      ? `С модуля ${aiMods[0].code}`
+      : `В модулях ${formatModuleCodes(aiMods)}`;
+    aiPart = `${prefix} можно подключить бесплатный Google AI Studio или локальный GGUF (автотесты работают в офлайн-режиме Mock).`;
+  } else {
+    aiPart = 'Все автотесты работают локально в офлайн-режиме Mock.';
+  }
+
+  return [noKeyPart, aiPart].filter(Boolean).join(' ');
+}
 
 interface RoadmapViewProps {
   modules: RoadmapModule[];
@@ -33,6 +94,8 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
   onOpenBoss,
   onOpenAISettings,
 }) => {
+  const aiGuidanceText = useMemo(() => buildAiGuidanceText(modules), [modules]);
+
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6 py-8 space-y-8">
       {/* Direct Workspace Header (no marketing hero card or decorative pills) */}
@@ -101,9 +164,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
 
       {/* Quiet One-Line Guidance Note */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--bg-subtle)] px-4 py-3 text-[0.8125rem] text-[var(--text-secondary)]">
-        <p>
-          В модулях M1–M5 внешние ключи не требуются. С модуля M6 можно подключить бесплатный Google AI Studio или локальный GGUF (автотесты работают в офлайн-режиме Mock).
-        </p>
+        <p>{aiGuidanceText}</p>
         <button
           type="button"
           onClick={onOpenAISettings}
@@ -113,15 +174,14 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
         </button>
       </div>
 
-      {/* 8 Modules List (clean sheets with hairline row dividers, zero nested cards) */}
+      {/* Modules List (clean sheets with hairline row dividers, zero nested cards) */}
       <div className="space-y-6">
         {modules.map((mod) => {
           const pct =
             mod.total_lessons > 0
               ? Math.round((mod.completed_lessons / mod.total_lessons) * 100)
               : 0;
-          const needsAiSetup =
-            Boolean(mod.ai_setup_required) && mod.ai_setup_required !== 'none';
+          const needsAiSetup = isAiSetupModule(mod);
 
           return (
             <section
@@ -198,6 +258,11 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
                         {lesson.notebook_done && (
                           <span title="Конспект записан в тетрадь">
                             <BookMarked className="h-3.5 w-3.5 text-[var(--warning-text)]" />
+                          </span>
+                        )}
+                        {lesson.difficulty && DIFFICULTY_SHORT_LABELS[lesson.difficulty] && (
+                          <span className="hidden sm:inline text-[var(--text-muted)]">
+                            {DIFFICULTY_SHORT_LABELS[lesson.difficulty]}
                           </span>
                         )}
                         <span className="hidden sm:inline font-mono">

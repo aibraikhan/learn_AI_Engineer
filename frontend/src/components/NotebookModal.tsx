@@ -15,7 +15,10 @@ interface NotebookModalProps {
   onOpenLesson: (lessonId: string) => void;
 }
 
-const MODULES = ['ALL', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8'];
+function moduleOrderValue(code: string): number {
+  const match = /^M(\d+)$/i.exec(code.trim());
+  return match ? Number.parseInt(match[1], 10) : Number.MAX_SAFE_INTEGER;
+}
 
 export const NotebookModal: React.FC<NotebookModalProps> = ({ onClose, onOpenLesson }) => {
   const [entries, setEntries] = useState<NotebookVaultEntry[]>([]);
@@ -24,6 +27,16 @@ export const NotebookModal: React.FC<NotebookModalProps> = ({ onClose, onOpenLes
   const [search, setSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<'all' | 'done' | 'todo'>('all');
+
+  const availableModules = useMemo(() => {
+    const codes = Array.from(
+      new Set(entries.map((e) => e.module_code).filter(Boolean)),
+    ).sort((a, b) => {
+      const diff = moduleOrderValue(a) - moduleOrderValue(b);
+      return diff !== 0 ? diff : a.localeCompare(b);
+    });
+    return ['ALL', ...codes];
+  }, [entries]);
 
   useEffect(() => {
     let active = true;
@@ -65,7 +78,7 @@ export const NotebookModal: React.FC<NotebookModalProps> = ({ onClose, onOpenLes
 
   return (
     <ModalDialog
-      title={`Оглавление бумажной тетради (${completedCount}/${entries.length || 40})`}
+      title={`Оглавление бумажной тетради (${completedCount}/${entries.length})`}
       subtitle="Индекс ваших рукописных схем со страницами и короткими заметками"
       maxWidthClass="max-w-5xl"
       onClose={onClose}
@@ -91,7 +104,7 @@ export const NotebookModal: React.FC<NotebookModalProps> = ({ onClose, onOpenLes
             onChange={(e) => setModuleFilter(e.target.value)}
             className="rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-2 text-[0.8125rem] text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
           >
-            {MODULES.map((m) => (
+            {availableModules.map((m) => (
               <option key={m} value={m}>
                 {m === 'ALL' ? 'Все модули' : m}
               </option>

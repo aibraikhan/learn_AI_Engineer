@@ -44,7 +44,9 @@ class LessonSpec(BaseModel):
     lesson_type: Literal["python", "sql"]
     xp: int = Field(..., ge=10)
     estimated_minutes: int = Field(..., ge=1)
+    difficulty: Literal["beginner", "intermediate", "advanced"] = "intermediate"
     theory_markdown: str
+    worked_example_markdown: str = ""
     official_docs: OfficialDocsSpec
     notebook_prompt: NotebookPromptSpec
     interview_trap: InterviewTrapSpec
@@ -79,7 +81,7 @@ class BossSpec(BaseModel):
 
 class ModuleSpec(BaseModel):
     id: str
-    order: int = Field(..., ge=1, le=8)
+    order: int = Field(..., ge=1, le=20)
     code: str
     title: str
     subtitle: str

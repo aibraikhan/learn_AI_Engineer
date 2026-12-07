@@ -1,14 +1,15 @@
-"""Module 1: Core Python, Memory Model, Decorators, Pydantic v2 & Context Managers."""
+"""Module 3: Core Python, Memory Model, Decorators, Pydantic v2 & Context Managers."""
 
 MODULE: dict = {
-    "id": "m1-python-core",
-    "order": 1,
-    "code": "M1",
+    "id": "m3-python-core",
+    "order": 3,
+    "code": "M3",
     "title": "Core Python & Pydantic v2",
-    "subtitle": "Ссылки, мутабельность, генераторы, замыкания, Pydantic v2 и контекстные менеджеры — фундамент надёжного бэкенда.",
-    "grade_unlocked": "L1: Core Python Developer",
+    "subtitle": "Ссылки, иммутабельность, контракт хэширования, генераторы, замыкания, Pydantic v2 и контекстные менеджеры — фундамент надёжного бэкенда.",
+    "grade_unlocked": "L3: Core Python Developer",
     "skills": [
-        "Mutability & Hashing",
+        "Immutability, @property & __eq__",
+        "Hashing Contract & Safe Defaults",
         "Generators & Lazy Streaming",
         "Closures & Retry Decorators",
         "Pydantic v2 Validation",
@@ -16,14 +17,14 @@ MODULE: dict = {
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m1",
+        "id": "boss-m3",
         "title": "NexusAI Stage 1: Chunk Parser, Pydantic Schemas & Retry Wrapper",
         "workspace_dir": "student_workspace/nexus_ai/stage_1_core",
         "xp_reward": 300,
         "deliverables": ["schemas.py", "parser.py", "retry.py"],
         "description_markdown": (
             "### Миссия Stage 1 — Ядро инжестии NexusAI\n\n"
-            "Ты строишь первый этап реального пайплайна **NexusAI**: модуль надёжного разбиения документов "
+            "Ты строишь первый этап реального пайплайна **NexusAI** (модуль M3): модуль надёжного разбиения документов "
             "на чанки, строгой валидации через **Pydantic v2** и отказоустойчивого выполнения операций.\n\n"
             "#### Что нужно реализовать в `student_workspace/nexus_ai/stage_1_core/`:\n"
             "1. **`schemas.py`**:\n"
@@ -170,71 +171,301 @@ def test_timed_ingestion_records_on_success_and_error():
     },
     "lessons": [
         {
-            "id": "m1-l1-mutability-hashing",
+            "id": "m3-l1-immutability-property-eq",
             "order": 1,
-            "title": "Мутабельность, Identity vs Equality и Custom Hash",
+            "title": "Ссылки vs Копии, @property и равенство объектов (__eq__)",
             "lesson_type": "python",
-            "xp": 110,
-            "estimated_minutes": 20,
+            "xp": 100,
+            "estimated_minutes": 15,
+            "difficulty": "intermediate",
             "theory_markdown": (
-                "### Модель памяти Python: ссылки, а не коробки\n\n"
-                "Переменная в Python — это **reference** (ярлык) на объект в куче. "
-                "Оператор `is` сравнивает **identity** (`id(a) == id(b)` — один и тот же адрес в памяти), "
-                "а `==` вызывает `__eq__` и сравнивает **equality** (логическое равенство).\n\n"
-                "#### 3 главные ловушки продакшена:\n"
-                "1. **Mutable Default Arguments**: `def f(tags=[])` создаёт список **один раз** при определении функции (`__defaults__`). "
-                "Все вызовы делят один и тот же список! Всегда используй `tags: list[str] | None = None`.\n"
-                "2. **Мутация чужих структур**: изменяя переданный `dict` или вложенный `list` на месте, ты ломаешь состояние вызывающего кода (side effects).\n"
-                "3. **Hashability Contract**: чтобы объект можно было положить в `set` или использовать ключом `dict`, нужны согласованные `__eq__` и `__hash__`: "
-                "`a == b => hash(a) == hash(b)`. Поля, участвующие в хэше, не должны мутировать после создания, а при несовместимом типе `__eq__` обязан возвращать `NotImplemented`."
+                "### Почему объекты в Python меняются «сами собой»\n\n"
+                "Переменная в Python — это не коробка со значением, а **ярлык (ссылка)** на объект в памяти. "
+                "Если написать `b = a` для списка, оба ярлыка смотрят на **один и тот же** список: изменение `b.append('x')` мгновенно меняет и `a`! "
+                "Неизменяемые типы (`int`, `str`, `tuple`) так не умеют — любое «изменение» создаёт новый объект.\n\n"
+                "#### Три инструмента защиты данных:\n"
+                "1. **Немутирующие функции**: вместо изменения входного списка делай копию `result = list(items)` и работай с ней.\n"
+                "2. **Read-only атрибуты через `@property`**: если хранить данные в `self._doc_id` и открыть только `@property def doc_id(self): return self._doc_id` (без сеттера), "
+                "попытка перезаписать `obj.doc_id = 'new'` вызовет `AttributeError`.\n"
+                "3. **`is` vs `==` и `__eq__`**: оператор `is` проверяет адрес в памяти (`id(a) == id(b)`), а `==` вызывает метод `__eq__`. "
+                "По умолчанию у своих классов `a == b` работает как `a is b` (сравнивает адреса!). "
+                "В `__eq__(self, other: object) -> bool` для несовместимого типа принято возвращать **`NotImplemented`** — тогда Python сам корректно вернёт `False`."
+            ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: защищённый класс `UserBadge` и безопасная копия\n\n"
+                "**1. Ссылка vs новая копия списка:**\n"
+                "- Вход: `roles = [\"reader\"]`\n"
+                "- Если сделать `alias = roles; alias.append(\"admin\")` → изменится и `roles` (`roles is alias` → `True`).\n"
+                "- Если сделать `copy_roles = list(roles); copy_roles.append(\"admin\")` → в памяти два разных списка: `roles == [\"reader\"]`, а `copy_roles == [\"reader\", \"admin\"]`.\n\n"
+                "**2. Защита полей через `@property` и сравнение через `__eq__`:**\n"
+                "```python\n"
+                "class UserBadge:\n"
+                "    def __init__(self, user_id: str, level: int) -> None:\n"
+                "        self._user_id = user_id\n"
+                "        self._level = level\n\n"
+                "    @property\n"
+                "    def user_id(self) -> str:\n"
+                "        return self._user_id\n\n"
+                "    def __eq__(self, other: object) -> bool:\n"
+                "        if not isinstance(other, UserBadge):\n"
+                "            return NotImplemented\n"
+                "        return (self._user_id, self._level) == (other._user_id, other._level)\n"
+                "```\n"
+                "**Трассировка в памяти:**\n"
+                "- `b1 = UserBadge(\"u1\", 2)`, `b2 = UserBadge(\"u1\", 2)`\n"
+                "- `b1 is b2` → `False` (два разных объекта в памяти), но `b1 == b2` → `True` (поля совпадают).\n"
+                "- `b1.user_id = \"u2\"` → `AttributeError: property 'user_id' of 'UserBadge' object has no setter`.\n"
+                "- `b1 == (\"u1\", 2)` → `__eq__` возвращает `NotImplemented` → Python преобразует в `False`.\n\n"
+                "> **Частая ошибка:** возвращать `False` вместо `NotImplemented`, когда `other` другого типа, или забыть `_` перед именем поля (`self.doc_id = doc_id` вместо `self._doc_id`), из-за чего атрибут остаётся перезаписываемым."
             ),
             "official_docs": {
-                "title": "Python Data Model — __hash__ & __eq__",
-                "url": "https://docs.python.org/3/reference/datamodel.html#object.__hash__",
-                "signature": "object.__hash__(self) -> int  |  object.__eq__(self, other: object) -> bool",
+                "title": "Python Data Model — __eq__, __repr__ & property",
+                "url": "https://docs.python.org/3/reference/datamodel.html#object.__eq__",
+                "signature": "object.__eq__(self, other: object) -> bool  |  @property def field(self) -> T",
                 "ru_explanation": (
-                    "Если класс переопределяет `__eq__`, Python автоматически устанавливает `__hash__ = None` "
-                    "(объект становится unhashable), пока ты явно не реализуешь `__hash__`."
+                    "Метод `__eq__` отвечает за оператор `==`. Возврат `NotImplemented` сигнализирует Python, что сравнение с данным типом не поддерживается."
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M1-01",
-                "title": "References, Hash Buckets & Mutable Defaults",
+                "note_number": "M3-01",
+                "title": "References vs Copies, @property & __eq__",
                 "what_to_draw": (
-                    "Нарисуй две колонки: (1) два ярлыка `a` и `b`, указывающие на один `list` vs два разных объекта с равным содержимым (`is` vs `==`); "
-                    "(2) хэш-таблицу `dict`, куда `ChunkKey` попадает через `hash((doc_id, chunk_index))`."
+                    "Нарисуй две схемы: (1) две переменные `a` и `b`, указывающие на один список в памяти vs `list(a)` на новый список; "
+                    "(2) два разных объекта `ChunkKey('d1', 0)` в памяти (`is` = False, `==` через `__eq__` = True)."
                 ),
                 "why_it_matters": (
-                    "90% багов с «пропавшими данными» в кэше и утечкой тегов между пользователями в FastAPI возникают из-за разделяемых мутабельных ссылок."
+                    "Неконтролируемые мутации списков и сравнение объектов по адресу вместо значения — частая причина скрытых багов в сервисах."
                 ),
             },
             "interview_trap": {
-                "question": "Что произойдёт, если в классе определить только `__eq__`, но не определить `__hash__`? И почему `a == b` не всегда значит `a is b`?",
+                "question": "Чем отличается оператор `is` от `==`, и почему в `__eq__` для чужого типа возвращают `NotImplemented`, а не `False`?",
                 "ideal_answer": (
-                    "Python автоматически выставит `__hash__ = None`, и экземпляры нельзя будет использовать как ключи `dict` или элементы `set` "
-                    "(возникнет `TypeError: unhashable type`). `is` проверяет идентичность объекта в памяти (`id()`), а `==` — равенство значений через `__eq__`; "
-                    "например, два разных `ChunkKey('d1', 0)` имеют `a == b`, но `a is not b`."
+                    "`is` сравнивает идентичность объектов в памяти (`id(a) == id(b)`), а `==` сравнивает логическое равенство через `__eq__`. "
+                    "Возврат `NotImplemented` позволяет Python дать шанс правому операнду выполнить `other.__eq__(self)`, и только если оба не умеют сравниваться — вернуть `False`."
                 ),
             },
             "task_markdown": (
                 "### Задание\n\n"
                 "Реализуй в `solution.py` два компонента:\n\n"
-                "1. **`class ChunkKey`** (неизменяемый хэшируемый ключ чанка):\n"
-                "   - `__init__(self, doc_id: str, chunk_index: int)` — сохраняет `doc_id` и `chunk_index` (сделай их read-only через `@property` или храни аккуратно).\n"
-                "   - `__eq__(self, other: object) -> bool` — возвращает `True`, если `other` является `ChunkKey` с теми же `(doc_id, chunk_index)`, "
-                "`False` если это `ChunkKey` с другими полями, и **`NotImplemented`**, если `other` другого типа.\n"
-                "   - `__hash__(self) -> int` — возвращает `hash((self.doc_id, self.chunk_index))`.\n"
-                "   - `__repr__(self) -> str` — возвращает `f\"ChunkKey(doc_id={self.doc_id!r}, chunk_index={self.chunk_index!r})\"`.\n\n"
+                "1. **`class ChunkKey`** (защищённый от перезаписи ключ с поддержкой `==` и `repr`):\n"
+                "   - `__init__(self, doc_id: str, chunk_index: int)` — сохраняет данные в `self._doc_id` и `self._chunk_index`.\n"
+                "   - `@property def doc_id(self) -> str` и `@property def chunk_index(self) -> int` — read-only свойства (при попытке записи должен возникать `AttributeError`).\n"
+                "   - `__eq__(self, other: object) -> bool` — возвращает `NotImplemented`, если `other` не `ChunkKey`, иначе сравнивает `(self._doc_id, self._chunk_index)`.\n"
+                "   - `__repr__(self) -> str` — возвращает `f\"ChunkKey(doc_id={self._doc_id!r}, chunk_index={self._chunk_index!r})\"`.\n\n"
+                "2. **`clone_with_tag(tags: list[str], tag: str) -> list[str]`**:\n"
+                "   - **Не мутирует** входной список `tags` и всегда возвращает **новый** список-копию (`result is not tags`).\n"
+                "   - Добавляет `tag` в конец нового списка, только если его там ещё нет.\n"
+                "   - Пример: `clone_with_tag([\"rag\"], \"llm\") -> [\"rag\", \"llm\"]`, при этом исходный список остаётся `[\"rag\"]`."
+            ),
+            "starter_code": '''class ChunkKey:
+    def __init__(self, doc_id: str, chunk_index: int) -> None:
+        # Шаг 1: сохрани аргументы в приватных полях self._doc_id и self._chunk_index
+        self.doc_id = doc_id
+        self.chunk_index = chunk_index
+
+    # Шаг 2: добавь read-only геттеры @property для doc_id и chunk_index
+
+    # Шаг 3: реализуй __eq__(self, other: object) -> bool (возвращай NotImplemented для чужих типов)
+
+    # Шаг 4: реализуй __repr__(self) -> str в формате ChunkKey(doc_id=..., chunk_index=...)
+
+
+def clone_with_tag(tags: list[str], tag: str) -> list[str]:
+    # Шаг 1: сделай независимую копию списка tags (например, list(tags))
+    # Шаг 2: если tag ещё нет в копии, добавь его через .append(tag)
+    # Шаг 3: верни новый список
+    raise NotImplementedError
+''',
+            "reference_solution": '''class ChunkKey:
+    def __init__(self, doc_id: str, chunk_index: int) -> None:
+        self._doc_id = doc_id
+        self._chunk_index = chunk_index
+
+    @property
+    def doc_id(self) -> str:
+        return self._doc_id
+
+    @property
+    def chunk_index(self) -> int:
+        return self._chunk_index
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, ChunkKey):
+            return NotImplemented
+        return (self._doc_id, self._chunk_index) == (other._doc_id, other._chunk_index)
+
+    def __repr__(self) -> str:
+        return f"ChunkKey(doc_id={self._doc_id!r}, chunk_index={self._chunk_index!r})"
+
+
+def clone_with_tag(tags: list[str], tag: str) -> list[str]:
+    result = list(tags)
+    if tag not in result:
+        result.append(tag)
+    return result
+''',
+            "test_code": '''import pytest
+from solution import ChunkKey, clone_with_tag
+
+
+def test_chunk_key_readonly_properties():
+    k = ChunkKey("doc-1", 0)
+    assert k.doc_id == "doc-1"
+    assert k.chunk_index == 0
+
+    with pytest.raises(AttributeError):
+        k.doc_id = "doc-2"  # type: ignore[misc]
+    with pytest.raises(AttributeError):
+        k.chunk_index = 1  # type: ignore[misc]
+
+
+def test_chunk_key_equality_identity_and_repr():
+    k1 = ChunkKey("doc-1", 0)
+    k2 = ChunkKey("doc-1", 0)
+    k3 = ChunkKey("doc-1", 1)
+
+    assert k1 is not k2
+    assert k1 == k2
+    assert k1 != k3
+    assert (k1 == ("doc-1", 0)) is False
+    assert k1.__eq__(("doc-1", 0)) is NotImplemented
+    assert repr(k1) == "ChunkKey(doc_id='doc-1', chunk_index=0)"
+
+
+def test_clone_with_tag_does_not_mutate_input():
+    original = ["python", "rag"]
+    updated = clone_with_tag(original, "llm")
+
+    assert updated is not original
+    assert original == ["python", "rag"]
+    assert updated == ["python", "rag", "llm"]
+
+
+def test_clone_with_tag_idempotent_and_empty():
+    assert clone_with_tag([], "ai") == ["ai"]
+    existing = ["ai", "ml"]
+    again = clone_with_tag(existing, "ai")
+    assert again == ["ai", "ml"]
+    assert again is not existing
+''',
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Приватные поля и @property",
+                    "content": "В `__init__` запиши `self._doc_id = doc_id` и `self._chunk_index = chunk_index`, а сверху добавь два метода с декоратором `@property`, которые их возвращают.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "Реализация __eq__ и __repr__",
+                    "content": "В `__eq__` сначала проверь `if not isinstance(other, ChunkKey): return NotImplemented`, а затем сравни кортежи `(self._doc_id, self._chunk_index) == (other._doc_id, other._chunk_index)`. Для `__repr__` используй спецификатор `!r` внутри f-строки.",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Безопасное копирование в clone_with_tag",
+                    "content": "Создай `result = list(tags)`, затем `if tag not in result: result.append(tag)` и `return result`.",
+                },
+            ],
+        },
+        {
+            "id": "m3-l2-hashing-safe-defaults",
+            "order": 2,
+            "title": "Контракт хэширования (__hash__) и ловушка Mutable Default",
+            "lesson_type": "python",
+            "xp": 110,
+            "estimated_minutes": 18,
+            "difficulty": "intermediate",
+            "theory_markdown": (
+                "### Как объекты попадают в `dict` и `set`, и почему `tags=[]` ломает код\n\n"
+                "В прошлом уроке мы добавили в класс метод `__eq__`. Как только класс переопределяет `__eq__`, Python автоматически отключает хэширование (`__hash__ = None`), "
+                "и попытка положить объект в `set` или ключом в `dict` падает с `TypeError: unhashable type`.\n\n"
+                "#### 3 правила безопасной работы с ключами и коллекциями:\n"
+                "1. **Hashability Contract**: если `a == b`, то обязательно `hash(a) == hash(b)`. "
+                "Для неизменяемого объекта реализуй `def __hash__(self) -> int: return hash((self._doc_id, self._chunk_index))`.\n"
+                "2. **Mutable Default Arguments (`def f(tags=[])`)**: список по умолчанию создаётся **один раз** при определении функции! "
+                "Все вызовы без этого аргумента делят один и тот же список. Всегда пиши `default_tags: list[str] | None = None`.\n"
+                "3. **Глубокая защита вложенных списков**: `doc_tags.copy()` копирует только внешний словарь — вложенные списки остаются общими ссылками! "
+                "Чтобы не мутировать чужое состояние, копируй и каждый список: `{k: list(v) for k, v in doc_tags.items()}`."
+            ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: `__hash__`, ловушка `tags=[]` и копирование вложенных списков\n\n"
+                "**1. Зачем нужен `__hash__` на примере `Point(x, y)`:**\n"
+                "- Если в `Point` есть только `__eq__`: `cache = {Point(1, 2): \"hit\"}` падает с `TypeError: unhashable type: 'Point'`.\n"
+                "- Добавляем `def __hash__(self) -> int: return hash((self._x, self._y))`.\n"
+                "- Теперь `p1 = Point(1, 2)` и `p2 = Point(1, 2)` дают одинаковый `hash(p1) == hash(p2)` → словарь `cache[p2]` находит корзину по хэшу, сверяет `p1 == p2` и возвращает `\"hit\"`!\n\n"
+                "**2. Как работает ловушка `default_tags=[]` в памяти:**\n"
+                "- Плохо: `def add(x, buf=[]): buf.append(x); return buf`\n"
+                "  - 1-й вызов `add(1)` → `buf` (адрес `0x100`) становится `[1]`.\n"
+                "  - 2-й вызов `add(2)` → берёт тот же `buf` (`0x100`) и возвращает `[1, 2]` вместо `[2]`!\n"
+                "- Хорошо: `def add(x, buf: list[int] | None = None): res = list(buf) if buf is not None else []` → каждый вызов создаёт новый список.\n\n"
+                "**3. Копирование `dict[str, list[str]]`:**\n"
+                "- Вход: `src = {\"u1\": [\"a\"]}`\n"
+                "- `shallow = src.copy()` → `shallow[\"u1\"] is src[\"u1\"]` (`True` — опасность! Правка `shallow[\"u1\"]` испортит `src`!).\n"
+                "- `safe = {k: list(v) for k, v in src.items()}` → `safe[\"u1\"] is not src[\"u1\"]` (`True` — безопасно!).\n\n"
+                "> **Частая ошибка:** использовать в `__hash__` изменяемые поля или делать `result = doc_tags.copy()` вместо копирования каждого вложенного списка."
+            ),
+            "official_docs": {
+                "title": "Python Data Model — __hash__ & Default Parameter Values",
+                "url": "https://docs.python.org/3/reference/datamodel.html#object.__hash__",
+                "signature": "object.__hash__(self) -> int  |  default_tags: list[str] | None = None",
+                "ru_explanation": (
+                    "Если класс переопределяет `__eq__`, Python выставляет `__hash__ = None`, пока вы явно не определите `__hash__`, согласованный с `__eq__`."
+                ),
+            },
+            "notebook_prompt": {
+                "note_number": "M3-02",
+                "title": "Hash Buckets, __hash__ & Mutable Default Trap",
+                "what_to_draw": (
+                    "Нарисуй хэш-таблицу `dict`, куда `ChunkKey` попадает по `hash((doc_id, chunk_index))`, и схему вызова функции с `tags=[]` (один общий список в `__defaults__`) vs `tags=None` (новый список при каждом вызове)."
+                ),
+                "why_it_matters": (
+                    "90% багов с «чужими тегами между пользователями» в FastAPI и пропадающими ключами кэша возникают из-за мутабельных дефолтов и несогласованного `__hash__`."
+                ),
+            },
+            "interview_trap": {
+                "question": "Что произойдёт, если в классе определить только `__eq__`, но не определить `__hash__`? И почему `def f(items=[]):` опасен?",
+                "ideal_answer": (
+                    "Без `__hash__` Python выставит `__hash__ = None`, и экземпляры нельзя будет использовать ключами `dict` или элементами `set` (`TypeError: unhashable type`). "
+                    "А список `items=[]` в сигнатуре создаётся один раз при определении функции — все вызовы без этого аргумента будут делить и мутировать один и тот же объект в памяти."
+                ),
+            },
+            "task_markdown": (
+                "### Задание\n\n"
+                "Доработай `ChunkKey` из прошлого урока и реализуй безопасную функцию `append_tag` в `solution.py`:\n\n"
+                "1. **`class ChunkKey`** (хэшируемый ключ для `dict` и `set`):\n"
+                "   - Сохрани read-only `@property` (`doc_id`, `chunk_index`) и `__eq__` с `NotImplemented`.\n"
+                "   - Добавь **`__hash__(self) -> int`** — возвращает `hash((self._doc_id, self._chunk_index))`.\n"
+                "   - Добавь **`__repr__(self) -> str`** — возвращает `f\"ChunkKey(doc_id={self._doc_id!r}, chunk_index={self._chunk_index!r})\"`.\n\n"
                 "2. **`append_tag(doc_tags: dict[str, list[str]], doc_id: str, tag: str, *, default_tags: list[str] | None = None) -> dict[str, list[str]]`**:\n"
-                "   - Не мутирует исходный `doc_tags` и его вложенные списки (делает новый dict со скопированными списками).\n"
-                "   - Безопасно обрабатывает `default_tags=None` (без ловушки mutable default).\n"
-                "   - Если `doc_id` ещё нет в словаре, стартует со списка `list(default_tags)` (или `[]`).\n"
+                "   - **Исправь ловушку** `default_tags: list[str] = []` в стартовом коде на `default_tags: list[str] | None = None`.\n"
+                "   - Не мутирует исходный `doc_tags` и его вложенные списки (делает новый словарь со скопированными списками).\n"
+                "   - Если `doc_id` ещё нет в словаре, начинает с копии `list(default_tags)` (или `[]`, если `default_tags is None`).\n"
                 "   - Добавляет `tag` в конец списка только если его там ещё нет (идемпотентно, сохраняя порядок)."
             ),
             "starter_code": '''class ChunkKey:
     def __init__(self, doc_id: str, chunk_index: int) -> None:
-        self.doc_id = doc_id
-        self.chunk_index = chunk_index
+        self._doc_id = doc_id
+        self._chunk_index = chunk_index
+
+    @property
+    def doc_id(self) -> str:
+        return self._doc_id
+
+    @property
+    def chunk_index(self) -> int:
+        return self._chunk_index
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, ChunkKey):
+            return NotImplemented
+        return (self._doc_id, self._chunk_index) == (other._doc_id, other._chunk_index)
+
+    # Шаг 1: реализуй __hash__(self) -> int через hash((self._doc_id, self._chunk_index))
+
+    # Шаг 2: реализуй __repr__(self) -> str: f"ChunkKey(doc_id={self._doc_id!r}, chunk_index={self._chunk_index!r})"
 
 
 def append_tag(
@@ -244,7 +475,10 @@ def append_tag(
     *,
     default_tags: list[str] = [],
 ) -> dict[str, list[str]]:
-    # TODO: избегай mutable default и не мутируй входной словарь/списки
+    # Шаг 1: замени опасный default_tags=[] на default_tags: list[str] | None = None
+    # Шаг 2: скопируй внешний словарь и каждый вложенный список: {k: list(v) for k, v in doc_tags.items()}
+    # Шаг 3: если doc_id нет в копии, задай list(default_tags) if default_tags is not None else []
+    # Шаг 4: добавь tag в конец, только если его ещё нет, и верни новый словарь
     raise NotImplementedError
 ''',
             "reference_solution": '''class ChunkKey:
@@ -341,30 +575,31 @@ def test_append_tag_idempotent_and_safe_defaults():
                 {
                     "level": 1,
                     "penalty_pct": 15,
-                    "title": "Как сравнить типы в __eq__",
-                    "content": "Проверь `if not isinstance(other, ChunkKey): return NotImplemented`, а затем сравни кортежи `(self.doc_id, self.chunk_index)`.",
+                    "title": "Как реализовать __hash__ и __repr__",
+                    "content": "Реализуй `__hash__` как `hash((self._doc_id, self._chunk_index))` и `__repr__` через `f\"ChunkKey(doc_id={self._doc_id!r}, chunk_index={self._chunk_index!r})\"`.",
                 },
                 {
                     "level": 2,
                     "penalty_pct": 30,
-                    "title": "Хэш и копирование словаря",
-                    "content": "Реализуй `__hash__` как `hash((self.doc_id, self.chunk_index))`. В `append_tag` сделай `{k: list(v) for k, v in doc_tags.items()}` и замени `default_tags: list[str] | None = None`.",
+                    "title": "Исправление default_tags и копирование словаря",
+                    "content": "Замени `default_tags: list[str] = []` на `default_tags: list[str] | None = None`. Внутри скопируй словарь и вложенные списки: `{k: list(v) for k, v in doc_tags.items()}`.",
                 },
                 {
                     "level": 3,
                     "penalty_pct": 50,
                     "title": "Полный каркас append_tag",
-                    "content": "Скопируй словарь через dict comprehension, при отсутствии `doc_id` положи `list(default_tags) if default_tags is not None else []`, и сделай `if tag not in result[doc_id]: result[doc_id].append(tag)`.",
+                    "content": "Если `doc_id not in result`: `result[doc_id] = list(default_tags) if default_tags is not None else []`. Затем `if tag not in result[doc_id]: result[doc_id].append(tag)` и `return result`.",
                 },
             ],
         },
         {
-            "id": "m1-l2-generators-streaming",
-            "order": 2,
+            "id": "m3-l3-generators-streaming",
+            "order": 3,
             "title": "Генераторы (yield) и ленивый стриминг документов",
             "lesson_type": "python",
             "xp": 120,
             "estimated_minutes": 20,
+            "difficulty": "intermediate",
             "theory_markdown": (
                 "### Lazy Evaluation: обработка гигабайтов в O(1) RAM\n\n"
                 "Когда функция возвращает `list`, весь файл или набор чанков загружается в оперативную память сразу. "
@@ -376,6 +611,25 @@ def test_append_tag_idempotent_and_safe_defaults():
                 "- **Eager vs Lazy validation**: тело генераторной функции не запускается при вызове `gen = f()`, а только при первом `next(gen)`. "
                 "Если нужно проверить аргументы сразу (например, `batch_size < 1`), валидируй до возврата внутреннего генератора `_generate()`!"
             ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: как паузится `yield` и зачем нужна обёртка для валидации\n\n"
+                "**1. Трассировка обычного генератора:**\n"
+                "```python\n"
+                "def clean_words(text: str):\n"
+                "    for word in text.split():\n"
+                "        yield word.lower()\n"
+                "```\n"
+                "- `g = clean_words(\"AI Forge\")` → цикл **ещё не начался**! В памяти только объект-генератор `g`.\n"
+                "- `next(g)` → код доходит до первого `yield \"ai\"`, возвращает `\"ai\"` и **замирает** на этой строке.\n"
+                "- `next(g)` → продолжает со следующей итерации цикла, возвращает `\"forge\"`.\n"
+                "- `next(g)` → цикл закончился → выбрасывается `StopIteration`.\n\n"
+                "**2. Ловушка отложенной проверки аргументов:**\n"
+                "- Если написать `if step < 1: raise ValueError(...)` прямо в функции с `yield`, то вызов `g = take_steps(items, step=0)` **не упадёт сразу** — ошибка случится позже при первом `next(g)`!\n"
+                "- **Правильный паттерн:** проверяй параметры в обычной функции, а внутри объяви `def _generate(): ... yield ...` и сделай `return _generate()`:\n"
+                "  1. `take_steps(items, step=0)` → мгновенно проверяет `step < 1` и сразу бросает `ValueError`.\n"
+                "  2. `take_steps(items, step=2)` → возвращает уже готовый ленивый генератор `_generate()`.\n\n"
+                "> **Частая ошибка:** сбрасывать накопленный батч через `batch.clear()` после `yield batch` вместо `batch = []` — так внешний код получит ссылку на список, который очистится на следующем шаге!"
+            ),
             "official_docs": {
                 "title": "Python Glossary & PEP 255 — Generators",
                 "url": "https://docs.python.org/3/glossary.html#term-generator",
@@ -385,7 +639,7 @@ def test_append_tag_idempotent_and_safe_defaults():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M1-02",
+                "note_number": "M3-03",
                 "title": "List vs Generator Pipeline (O(N) vs O(1) RAM)",
                 "what_to_draw": (
                     "Нарисуй конвейер из двух коробок: `[raw_text] -> iter_nonempty_lines -> batch_stream -> consumer`, "
@@ -421,12 +675,18 @@ T = TypeVar("T")
 
 
 def iter_nonempty_lines(raw_text: str) -> Iterator[str]:
-    # TODO: реализуй ленивый генератор очищенных строк (пропуская пустые и # комментарии)
+    # Шаг 1: пройдись по строкам через for line in raw_text.splitlines():
+    # Шаг 2: очисти строку cleaned = line.strip()
+    # Шаг 3: пропусти пустые строки и комментарии (cleaned.startswith("#"))
+    # Шаг 4: отдай очищенную строку через yield cleaned
     raise NotImplementedError
 
 
 def batch_stream(items: Iterable[T], batch_size: int) -> Iterator[list[T]]:
-    # TODO: валидируй batch_size >= 1 сразу и возвращай генератор батчей
+    # Шаг 1: проверь if batch_size < 1: raise ValueError("batch_size must be >= 1") сразу здесь
+    # Шаг 2: создай внутренний генератор def _generate() -> Iterator[list[T]]:
+    # Шаг 3: собирай элементы в batch = [] и отдавай yield batch при len(batch) == batch_size (затем batch = [])
+    # Шаг 4: после цикла отдай хвост if batch: yield batch, и верни _generate()
     raise NotImplementedError
 ''',
             "reference_solution": '''from collections.abc import Iterable, Iterator
@@ -525,12 +785,13 @@ def test_batch_stream_eager_validation():
             ],
         },
         {
-            "id": "m1-l3-closures-retry-decorator",
-            "order": 3,
+            "id": "m3-l4-closures-retry-decorator",
+            "order": 4,
             "title": "Замыкания и кастомный @retry с Exponential Backoff",
             "lesson_type": "python",
             "xp": 140,
             "estimated_minutes": 25,
+            "difficulty": "intermediate",
             "theory_markdown": (
                 "### Closures & Parameterized Decorators\n\n"
                 "Внешние API LLM и баз данных периодически возвращают `429 Rate Limit` или временные сетевые сбои. "
@@ -543,6 +804,20 @@ def test_batch_stream_eager_validation():
                 "- **Exponential Backoff**: задержка после `attempt`-й неудачи (`0, 1, ...`) равна `base_delay * (2 ** attempt)`.\n"
                 "- **Dependency Injection для времени**: принимай `sleep_fn=time.sleep`, чтобы unit-тесты проверяли задержки мгновенно без реального ожидания."
             ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: как разворачивается 3-уровневый декоратор и считается backoff\n\n"
+                "**1. Что происходит в момент `@retry(max_attempts=3, base_delay=0.5)` над `def call_api(x)`:**\n"
+                "- Python сначала вызывает фабрику `retry(max_attempts=3, base_delay=0.5)` — она проверяет аргументы и возвращает функцию `decorator`.\n"
+                "- Затем Python передаёт саму функцию в `decorator(call_api)`.\n"
+                "- `decorator` создаёт `wrapper(*args, **kwargs)` с `@functools.wraps(call_api)` (чтобы `call_api.__name__` остался `'call_api'`, а не `'wrapper'`) и возвращает `wrapper`.\n\n"
+                "**2. Трассировка попыток при `max_attempts=3, base_delay=0.5`:**\n"
+                "| `attempt` | Вызов `func(...)` | Ошибка? | Последняя попытка? | Действие |\n"
+                "| --- | --- | --- | --- | --- |\n"
+                "| `0` | падает с `ValueError` | да | нет (`0 < 2`) | `sleep_fn(0.5 * 2**0)` = `0.5` сек |\n"
+                "| `1` | падает с `ValueError` | да | нет (`1 < 2`) | `sleep_fn(0.5 * 2**1)` = `1.0` сек |\n"
+                "| `2` | падает с `ValueError` | да | **да (`2 == 2`)** | **без `sleep_fn`**, сразу `raise` наружу! |\n\n"
+                "> **Частая ошибка:** вызывать `sleep_fn` даже после самой последней неудачной попытки (вместо проверки `if attempt == max_attempts - 1: raise`) или забыть `@functools.wraps(func)`."
+            ),
             "official_docs": {
                 "title": "functools.wraps — Preserving Function Metadata",
                 "url": "https://docs.python.org/3/library/functools.html#functools.wraps",
@@ -552,7 +827,7 @@ def test_batch_stream_eager_validation():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M1-03",
+                "note_number": "M3-04",
                 "title": "3-Layer Decorator & Exponential Backoff Timeline",
                 "what_to_draw": (
                     "Нарисуй 3 вложенные рамки (`retry` -> `decorator` -> `wrapper`) с указанием свободных переменных в closure, "
@@ -593,7 +868,11 @@ def retry(
     exceptions: tuple[type[BaseException], ...] = (Exception,),
     sleep_fn: Callable[[float], None] = time.sleep,
 ):
-    # TODO: проверь параметры, реализуй 3-уровневый декоратор с @functools.wraps и exponential backoff
+    # Шаг 1: сразу проверь max_attempts < 1 и base_delay < 0 (выброси ValueError)
+    # Шаг 2: определи def decorator(func): и внутри @functools.wraps(func) def wrapper(*args, **kwargs):
+    # Шаг 3: в цикле for attempt in range(max_attempts): вызови return func(*args, **kwargs) внутри try
+    # Шаг 4: в except exceptions: на последней попытке сделай raise, иначе sleep_fn(base_delay * (2 ** attempt))
+    # Шаг 5: верни wrapper из decorator, а decorator — из retry
     raise NotImplementedError
 ''',
             "reference_solution": '''from collections.abc import Callable
@@ -638,7 +917,7 @@ def test_retry_succeeds_after_failures_with_exponential_backoff():
 
     @retry(max_attempts=4, base_delay=0.5, exceptions=(ValueError,), sleep_fn=sleeps.append)
     def fetch(x: int) -> int:
-        \"\"\"Fetch x.\"\"\"
+        """Fetch x."""
         nonlocal calls
         calls += 1
         if calls < 3:
@@ -706,12 +985,13 @@ def test_retry_validates_arguments():
             ],
         },
         {
-            "id": "m1-l4-pydantic-v2",
-            "order": 4,
+            "id": "m3-l5-pydantic-v2",
+            "order": 5,
             "title": "Pydantic v2: Field, @field_validator и @model_validator",
             "lesson_type": "python",
             "xp": 140,
             "estimated_minutes": 25,
+            "difficulty": "intermediate",
             "theory_markdown": (
                 "### Pydantic v2 — контракт данных в AI-инженерии\n\n"
                 "Весь современный Python AI-стек (FastAPI, Structured Outputs от LLM, MCP, RAG-инжестия) держится на **Pydantic v2** "
@@ -722,6 +1002,21 @@ def test_retry_validates_arguments():
                 "3. **`@field_validator(..., mode=\"after\")`**: проверяет уже приведённое значение (например, непустой текст после `strip()`).\n"
                 "4. **`@model_validator(mode=\"after\")`**: кросс-полевая валидация, когда нужно сравнить два поля экземпляра `self` (например, `self.char_end > self.char_start`)."
             ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: жизненный цикл валидации модели `RangeNote`\n\n"
+                "Предположим, у нас есть модель с полями `title: str = Field(..., min_length=1)`, `tags: list[str] = Field(default_factory=list)`, `start: int`, `end: int`.\n\n"
+                "**Входной словарь (грязный JSON):** `{\"title\": \"  Intro  \", \"tags\": None, \"start\": 10, \"end\": 5}`\n\n"
+                "1. **Фаза 1 (`@field_validator(..., mode=\"before\")`)**:\n"
+                "   - `title`: `\"  Intro  \".strip()` превращается в `\"Intro\"`.\n"
+                "   - `tags`: `None` превращается в `[]` (если не обработать `None` в `mode='before'`, Pydantic отклонит `None` для поля `list[str]`).\n"
+                "2. **Фаза 2 (проверка типов и `Field(...)`)**:\n"
+                "   - `\"Intro\"` имеет длину `5 >= 1` (ок! А если бы пришло `\"   \"`, после `.strip()` стало бы `\"\"` и `min_length=1` сразу отклонил бы строку!).\n"
+                "   - `start = 10`, `end = 5` — оба `int` (ок).\n"
+                "3. **Фаза 3 (`@model_validator(mode=\"after\")`)**:\n"
+                "   - Проверяет связь двух полей на `self`: `if self.end <= self.start: raise ValueError(...)`.\n"
+                "   - `5 <= 10` → выбрасывается `ValidationError`!\n\n"
+                "> **Частая ошибка:** забыть `@classmethod` над `@field_validator` или забыть `return self` в конце `@model_validator(mode='after')` (тогда экземпляр превратится в `None`)."
+            ),
             "official_docs": {
                 "title": "Pydantic v2 Validators Documentation",
                 "url": "https://docs.pydantic.dev/latest/concepts/validators/",
@@ -731,7 +1026,7 @@ def test_retry_validates_arguments():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M1-04",
+                "note_number": "M3-05",
                 "title": "Pydantic v2 Validation Lifecycle",
                 "what_to_draw": (
                     "Нарисуй конвейер валидации: `raw dict -> field_validator(before) -> Type Coercion + Field constraints "
@@ -769,12 +1064,16 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 
 
 class DocumentChunk(BaseModel):
-    # TODO: опиши поля, Field-ограничения, @field_validator и @model_validator
+    # Шаг 1: опиши поля doc_id, chunk_index, text, token_count, char_start, char_end, tags с ограничениями Field(...)
+    # Шаг 2: добавь @field_validator("doc_id", "text", mode="before") для .strip() и @field_validator("tags", mode="before")
+    # Шаг 3: добавь @model_validator(mode="after") для проверки self.char_end > self.char_start (и не забудь return self!)
     doc_id: str
 
 
 def parse_chunks(raw_items: list[dict[str, Any]]) -> tuple[list[DocumentChunk], list[dict[str, Any]]]:
-    # TODO: провалидируй список словарей, разделив валидные чанки и ошибки
+    # Шаг 1: создай списки valid и errors
+    # Шаг 2: перебери enumerate(raw_items) и вызови DocumentChunk.model_validate(item) внутри try/except ValidationError
+    # Шаг 3: верни (valid, errors)
     raise NotImplementedError
 ''',
             "reference_solution": '''from typing import Any
@@ -918,12 +1217,13 @@ def test_parse_chunks_splits_valid_and_errors():
             ],
         },
         {
-            "id": "m1-l5-context-managers",
-            "order": 5,
+            "id": "m3-l6-context-managers",
+            "order": 6,
             "title": "Контекстные менеджеры (__enter__/__exit__ и @contextmanager)",
             "lesson_type": "python",
             "xp": 130,
             "estimated_minutes": 20,
+            "difficulty": "intermediate",
             "theory_markdown": (
                 "### Гарантированный cleanup ресурсов при любых ошибках\n\n"
                 "Контекстный менеджер (`with ... as ...`) гарантирует освобождение соединений с БД, файлов и снятие метрик, "
@@ -934,6 +1234,29 @@ def test_parse_chunks_splits_valid_and_errors():
                 "2. **`@contextlib.contextmanager`**: превращает генератор с одним `yield` в контекстный менеджер. "
                 "Всё до `yield` — аналог `__enter__`, блок **`finally:`** после `yield` — гарантированный `__exit__`!"
             ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: что происходит внутри `with ... as ...` при ошибке и без неё\n\n"
+                "**Сценарий А (обычный выход из `with`):**\n"
+                "1. Вход в `with Box() as b:` вызывает `b = Box.__enter__()`.\n"
+                "2. Тело блока `with` выполняется без ошибок.\n"
+                "3. На выходе Python автоматически вызывает `__exit__(None, None, None)` — `exc_val is None`.\n\n"
+                "**Сценарий Б (внутри `with` выброшена ошибка `raise KeyError(\"x\")`):**\n"
+                "1. `__enter__()` отрабатывает, код доходит до `raise KeyError(\"x\")`.\n"
+                "2. Python перехватывает ошибку и передаёт её в `__exit__(KeyError, KeyError('x'), tb)` (`exc_val is not None`!).\n"
+                "3. Если `__exit__` возвращает `False` → ресурс закрывается, а `KeyError(\"x\")` летит дальше наружу.\n"
+                "4. Если `__exit__` вернёт `True` → ошибка тихо «проглотится»!\n\n"
+                "**Как то же самое работает с `@contextmanager`:**\n"
+                "```python\n"
+                "@contextmanager\n"
+                "def track_step(name: str):\n"
+                "    print(\"start\", name)      # аналог __enter__\n"
+                "    try:\n"
+                "        yield name            # передаёт управление в тело with\n"
+                "    finally:\n"
+                "        print(\"finish\", name) # выполнится даже при ошибке внутри with!\n"
+                "```\n\n"
+                "> **Частая ошибка:** написать код очистки после `yield` без `try ... finally:` — тогда при исключении внутри `with` очистка просто не запустится."
+            ),
             "official_docs": {
                 "title": "contextlib.contextmanager & With Statement Context Managers",
                 "url": "https://docs.python.org/3/library/contextlib.html#contextlib.contextmanager",
@@ -943,7 +1266,7 @@ def test_parse_chunks_splits_valid_and_errors():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M1-05",
+                "note_number": "M3-06",
                 "title": "Context Manager Control Flow (Normal vs Exception)",
                 "what_to_draw": (
                     "Нарисуй 2 ветки выхода из `with` блока: обычная (`__enter__ -> body -> __exit__(None, None, None)`) "
@@ -988,9 +1311,13 @@ class IngestionSession:
         self.events: list[str] = []
 
     def __enter__(self) -> "IngestionSession":
+        # Шаг 1: добавь "enter" в self.events и верни self
         raise NotImplementedError
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        # Шаг 1: установи self.closed = True
+        # Шаг 2: если exc_val is not None, запиши self.error = exc_val и добавь "error" в self.events
+        # Шаг 3: добавь "exit" в self.events и верни False (чтобы исключение не подавлялось)
         raise NotImplementedError
 
 
@@ -1000,7 +1327,9 @@ def timed_stage(
     metrics: dict[str, float],
     clock_fn: Callable[[], float] = time.perf_counter,
 ) -> Iterator[str]:
-    # TODO: используй try ... finally для замера времени
+    # Шаг 1: засеки start = clock_fn()
+    # Шаг 2: внутри try сделай yield stage_name
+    # Шаг 3: в finally запиши metrics[stage_name] = clock_fn() - start
     raise NotImplementedError
 ''',
             "reference_solution": '''from collections.abc import Callable, Iterator

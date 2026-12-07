@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m5-docker-infra",
-    "order": 5,
-    "code": "M5",
+    "id": "m7-docker-infra",
+    "order": 7,
+    "code": "M7",
     "title": "Docker, Compose, Configs & Redis Infra",
     "subtitle": "Multi-stage Dockerfile, топология Compose, секрет-маскирующие конфиги, Sliding-Window Limiter и TTL+LRU Cache",
-    "grade_unlocked": "L5: Docker & Production Backend",
+    "grade_unlocked": "L7: Docker & Production Backend",
     "skills": [
         "Multi-stage Dockerfile & Layer Caching",
         "Docker Compose Healthchecks & Topological Order",
@@ -16,11 +16,11 @@ MODULE: dict = {
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m5",
+        "id": "boss-m7",
         "title": "NexusAI Stage 5: Production Infra, Config, Limiter & Cache",
         "workspace_dir": "student_workspace/nexus_ai/stage_5_docker",
         "xp_reward": 300,
-        "description_markdown": """## Босс-проект M5: Продакшн-инфраструктура NexusAI
+        "description_markdown": """## Босс-проект M7 (Stage 5 NexusAI): Продакшн-инфраструктура NexusAI
 
 Подготовь инфраструктурный слой для **NexusAI** в `student_workspace/nexus_ai/stage_5_docker/`:
 
@@ -131,18 +131,41 @@ def test_docker_compose_topology():
     },
     "lessons": [
         {
-            "id": "m5-l1-dockerfile-multistage",
+            "id": "m7-l1-dockerfile-multistage",
             "order": 1,
             "title": "Multi-stage Dockerfile: кэширование слоёв и Non-Root User",
             "lesson_type": "python",
             "xp": 120,
             "estimated_minutes": 15,
+            "difficulty": "intermediate",
             "theory_markdown": """### Продакшн-Dockerfile без лишних гигабайтов и root-прав
 
 Наивный `Dockerfile` (`FROM python:latest`, `COPY . .`, запуск от `root`) приводит к трём катастрофам:
 1. **Размер и утечка build-инструментов:** в runtime-образе не нужны `gcc`, `build-essential` и кэш `pip`. **Multi-stage build** (`FROM python:3.12-slim AS builder` -> копируем только `.venv` / wheels во второй `FROM python:3.12-slim`) уменьшает образ в 2–4 раза.
 2. **Сломанный Build Cache:** если написать `COPY . .` до `COPY requirements.txt`, то любая правка в коде заставит Docker переустанавливать все библиотеки заново! Правильно: сначала `COPY requirements.txt .` + `RUN pip install ...`, и только потом `COPY . .`.
 3. **Безопасность:** всегда указывай точный тег образа (никогда `:latest`), не храни секреты в `ENV`, и переключайся на непривилегированного пользователя **`USER appuser`**.
+""",
+            "worked_example_markdown": """### Мини-пример: разбор плохих и хороших строк Dockerfile
+
+Представим, что в `audit_dockerfile(df)` передали такой файл:
+
+```dockerfile
+FROM python:latest
+ENV SECRET=my-token
+COPY . .
+COPY requirements.txt .
+```
+
+**Пошаговая проверка аудитором:**
+1. Строк `FROM` всего 1 (и нет `AS builder`) → добавляем `"NO_MULTISTAGE"`.
+2. Образ `python:latest` оканчивается на `:latest` → добавляем `"UNPINNED_TAG"`.
+3. `COPY . .` стоит на индексе `2`, а `COPY requirements.txt .` на индексе `3` (`copy_all_idx < req_idx`) → кэш слоёв сломан → `"BAD_CACHE_ORDER"`.
+4. Нет ни одной директивы `USER ...` → контейнер стартует от `root` → `"ROOT_USER"`.
+5. `ENV SECRET=my-token` содержит захардкоженный секрет → `"HARDCODED_SECRET"`.
+
+Итог: `["NO_MULTISTAGE", "UNPINNED_TAG", "BAD_CACHE_ORDER", "ROOT_USER", "HARDCODED_SECRET"]`.
+
+А в правильном шаблоне из `generate_production_dockerfile(...)` сначала идёт `FROM python:3.12-slim AS builder` + `COPY requirements.txt .`, затем чистый `FROM python:3.12-slim` + `COPY --from=builder /opt/venv /opt/venv` + `COPY . .` + `USER appuser` — аудит возвращает `[]`.
 """,
             "official_docs": {
                 "title": "Docker Docs: Multi-stage builds & Best Practices",
@@ -151,7 +174,7 @@ def test_docker_compose_topology():
                 "ru_explanation": "Каждый FROM начинает новый чистый этап сборки. Команда COPY --from=builder переносит только собранные артефакты (например, /opt/venv), отбрасывая компиляторы и временные файлы.",
             },
             "notebook_prompt": {
-                "note_number": "M5-01",
+                "note_number": "M7-01",
                 "title": "Порядок слоёв Docker-кэша и Multi-stage",
                 "what_to_draw": "Нарисуй 2 колонки: слева Stage 1 (builder: python:3.12-slim -> COPY requirements.txt -> pip install), справа Stage 2 (runtime: COPY --from=builder -> COPY . . -> USER appuser -> CMD).",
                 "why_it_matters": "Правильный порядок слоёв ускоряет CI/CD деплой с 5 минут до 10 секунд, а non-root USER закрывает побег из контейнера на хост.",
@@ -175,8 +198,12 @@ def test_docker_compose_topology():
 """,
             "starter_code": """from __future__ import annotations
 
+import re
+
 
 def audit_dockerfile(content: str) -> list[str]:
+    # Шаг 1: Отфильтруй пустые строки и комментарии (#)
+    # Шаг 2: Проверь по порядку NO_MULTISTAGE, UNPINNED_TAG, BAD_CACHE_ORDER, ROOT_USER, HARDCODED_SECRET
     raise NotImplementedError
 
 
@@ -185,6 +212,8 @@ def generate_production_dockerfile(
     port: int = 8000,
     python_tag: str = "3.12-slim",
 ) -> str:
+    # Шаг 1: Собери stage builder (FROM python:{python_tag} AS builder, venv /opt/venv, COPY requirements.txt, pip install)
+    # Шаг 2: Собери runtime stage (FROM python:{python_tag}, useradd appuser, COPY --from=builder, COPY . ., USER appuser, CMD uvicorn)
     raise NotImplementedError
 """,
             "reference_solution": r"""from __future__ import annotations
@@ -335,12 +364,13 @@ def test_audit_accepts_non_root_after_root_setup():
             ],
         },
         {
-            "id": "m5-l2-compose-topology",
+            "id": "m7-l2-compose-topology",
             "order": 2,
             "title": "Docker Compose: pgvector, Redis, Healthchecks и граф зависимостей",
             "lesson_type": "python",
             "xp": 130,
             "estimated_minutes": 18,
+            "difficulty": "intermediate",
             "theory_markdown": """### Оркестрация локального и продакшн-стека в Compose
 
 Просто написать `depends_on: [db, redis]` в `docker-compose.yml` **недостаточно**! Docker будет считать контейнер запущенным в ту же миллисекунду, как стартовал процесс, даже если PostgreSQL ещё поднимает WAL и не принимает подключения — и твой FastAPI упадет с `ConnectionRefusedError`.
@@ -351,6 +381,22 @@ def test_audit_accepts_non_root_after_root_setup():
 3. База данных хранит данные в **named volume** (например, `pgdata:/var/lib/postgresql/data`), иначе при `docker compose down` сотрутся все векторные индексы.
 4. Граф `depends_on` обязан быть **ацикличным (DAG)** — его порядок запуска вычисляется **топологической сортировкой**.
 """,
+            "worked_example_markdown": """### Мини-пример: алгоритм Кана для порядка запуска сервисов
+
+Пусть в `compose["services"]` описаны 3 валидных сервиса:
+- `db` (`depends_on` нет) → входящая степень `indegree["db"] = 0`
+- `redis` (`depends_on` нет) → `indegree["redis"] = 0`
+- `api` (`depends_on: {"db": {"condition": "service_healthy"}, "redis": {"condition": "service_healthy"}}`) → `indegree["api"] = 2`
+
+**Трассировка топологической сортировки (алгоритм Кана + `heapq`):**
+1. В куче лежат все узлы с `indegree == 0`: `["db", "redis"]`.
+2. Достаём лексикографически минимальный `"db"` → `order = ["db"]`. У зависимого `"api"` уменьшаем `indegree["api"]` с `2` до `1` (ещё ждёт `redis`!).
+3. Достаём `"redis"` → `order = ["db", "redis"]`. У `"api"` `indegree["api"]` падает с `1` до `0` → кладём `"api"` в кучу.
+4. Достаём `"api"` → `order = ["db", "redis", "api"]`.
+5. `len(order) == 3 == len(services)` → циклов нет!
+
+Если же в `db` ошибочно дописать `depends_on: ["api"]`, то у обоих `indegree >= 1`, куча опустеет при `order = []`, `len(order) != len(services)` → функция зафиксирует ошибку цикла (`"cycle"`) и вернёт `startup_order = []`.
+""",
             "official_docs": {
                 "title": "Docker Compose Docs: depends_on with service_healthy",
                 "url": "https://docs.docker.com/compose/how-tos/startup-order/",
@@ -358,7 +404,7 @@ def test_audit_accepts_non_root_after_root_setup():
                 "ru_explanation": "condition: service_healthy заставляет Compose дождаться статуса healthy от healthcheck целевого контейнера перед стартом зависимого сервиса.",
             },
             "notebook_prompt": {
-                "note_number": "M5-02",
+                "note_number": "M7-02",
                 "title": "Топология Compose и condition: service_healthy",
                 "what_to_draw": "Нарисуй DAG: [pgvector:pg17 + healthcheck + volume] -->(service_healthy) [api] <--(service_healthy) [redis + healthcheck].",
                 "why_it_matters": "Именно эта схема (PostgreSQL + pgvector + Redis + FastAPI) является базовым стеком большинства AI-сервисов в продакшне.",
@@ -387,8 +433,14 @@ def test_audit_accepts_non_root_after_root_setup():
 """,
             "starter_code": """from __future__ import annotations
 
+import heapq
+
 
 def validate_compose_topology(compose: dict) -> dict:
+    # Шаг 1: Проверь наличие сервисов "api", "db", "redis" в compose.get("services", {})
+    # Шаг 2: Проверь правила для db (pgvector:<tag>, healthcheck, volumes), redis (pinned tag, healthcheck) и api (dict depends_on с service_healthy)
+    # Шаг 3: Построй граф зависимостей (поддерживая list и dict в depends_on) и выполни топологическую сортировку (алгоритм Кана + heapq)
+    # Шаг 4: Если есть цикл (len(order) != len(services)), добавь ошибку со словом "cycle" и верни startup_order = []
     raise NotImplementedError
 """,
             "reference_solution": """from __future__ import annotations
@@ -570,12 +622,13 @@ def test_cycle_detection_returns_empty_order():
             ],
         },
         {
-            "id": "m5-l3-typed-config",
+            "id": "m7-l3-typed-config",
             "order": 3,
             "title": "Typed Config Management & Secret Masking в Pydantic",
             "lesson_type": "python",
             "xp": 130,
             "estimated_minutes": 15,
+            "difficulty": "intermediate",
             "theory_markdown": """### Fail-Fast Configs & Никаких секретов в логах
 
 В 12-Factor App вся конфигурация приходит из переменных окружения (`env`). Главные две ошибки продакшна:
@@ -584,6 +637,27 @@ def test_cycle_detection_returns_empty_order():
 
 Правильный конфиг маскирует чувствительные поля в `__repr__`, `__str__` и методе `safe_dump()`.
 """,
+            "worked_example_markdown": """### Мини-пример: Fail-Fast загрузка и маскирование секретов
+
+На вход `load_settings(env)` приходит словарь окружения:
+```python
+env = {
+    "DATABASE_URL": "postgresql://ai:SuperPass99@db:5432/nexus",
+    "REDIS_URL": "redis://cache:6379/0",
+    "API_SECRET": "0123456789abcdef",
+    "MAX_CONCURRENCY": "32",
+}
+```
+**Пошаговая трассировка:**
+1. `load_settings` собирает только присутствующие ключи (`DATABASE_URL` → `database_url`, ...), передаёт в `AppSettings(**payload)`.
+   - Если `API_SECRET` забыли или он короче 16 символов → Pydantic сразу падает с `ValidationError` на старте приложения (**fail-fast**).
+   - Строка `"32"` автоматически приводится Pydantic к `int(32)`.
+2. В памяти приложения `cfg.api_secret` по-прежнему хранит `"0123456789abcdef"` (чтобы подписывать токены!).
+3. Но при вызове `cfg.safe_dump()`, `repr(cfg)` или `str(cfg)`:
+   - `api_secret` заменяется на `"***REDACTED***"`;
+   - пароль между `://user:` и `@` в URL заменяется на `"***REDACTED***"` → `"postgresql://ai:***REDACTED***@db:5432/nexus"`.
+   - Имя пользователя и хост остаются видны для отладки подключения, а секреты никогда не попадут в логи!
+""",
             "official_docs": {
                 "title": "Pydantic Docs: Secret Types & Settings Management",
                 "url": "https://docs.pydantic.dev/latest/concepts/types/#secret-types",
@@ -591,7 +665,7 @@ def test_cycle_detection_returns_empty_order():
                 "ru_explanation": "Pydantic валидирует типы и диапазоны при инициализации. Переопределение __repr__ / __str__ или использование SecretStr защищает секреты от случайного попадания в traceback и stdout.",
             },
             "notebook_prompt": {
-                "note_number": "M5-03",
+                "note_number": "M7-03",
                 "title": "Fail-Fast Env Loader + Redacted Repr",
                 "what_to_draw": "Нарисуй схему старта: OS ENV dict -> AppSettings.validate() -> [Ошибка? Crash на 0-й секунде!] / [OK -> __repr__ скрывает пароль в URL и api_secret].",
                 "why_it_matters": "Пароль в DATABASE_URL (postgresql://user:PASS@host/db) регулярно утекает в логи CI/CD, если его не маскировать при выводе настроек.",
@@ -619,8 +693,9 @@ def test_cycle_detection_returns_empty_order():
 """,
             "starter_code": """from __future__ import annotations
 
+import re
 from typing import Literal, Mapping
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class AppSettings(BaseModel):
@@ -630,11 +705,17 @@ class AppSettings(BaseModel):
     environment: Literal["dev", "staging", "prod"] = "dev"
     max_concurrency: int = Field(default=16, ge=1, le=256)
 
+    # Шаг 1: Добавь @field_validator для database_url (postgresql:// или sqlite://) и redis_url (redis://)
+
     def safe_dump(self) -> dict:
+        # Шаг 2: Замаскируй пароль в URL и замени api_secret на "***REDACTED***"
         raise NotImplementedError
+
+    # Шаг 3: Переопредели __repr__ и __str__, используя только self.safe_dump()
 
 
 def load_settings(env: Mapping[str, str]) -> AppSettings:
+    # Шаг 4: Собери payload только из присутствующих ключей ENV и верни AppSettings(**payload)
     raise NotImplementedError
 """,
             "reference_solution": r"""from __future__ import annotations
@@ -793,12 +874,13 @@ def test_invalid_concurrency_range_and_defaults():
             ],
         },
         {
-            "id": "m5-l4-sliding-window-limiter",
+            "id": "m7-l4-sliding-window-limiter",
             "order": 4,
             "title": "Sliding-Window Rate Limiter (алгоритм Redis ZSET)",
             "lesson_type": "python",
             "xp": 140,
             "estimated_minutes": 18,
+            "difficulty": "advanced",
             "theory_markdown": """### Защита LLM-бэкенда от спама: Fixed Window vs Sliding Window
 
 Каждый запрос к LLM стоит денег. Наивный **Fixed Window** (счётчик по минутам `12:00`, `12:01`) имеет дыру на границе минут: клиент может сделать `N` запросов в `12:00:59` и ещё `N` в `12:01:01`, пробив лимит вдвое!
@@ -810,6 +892,19 @@ def test_invalid_concurrency_range_and_defaults():
    - `retry_after_seconds = max(0.0, timestamps[0] + window_seconds - now)`.
 3. Иначе добавляем `now` в лог и возвращаем `allowed=True`, `remaining = max_requests - len(timestamps)`.
 """,
+            "worked_example_markdown": """### Мини-пример: трассировка скользящего окна (лимит 2 запроса за 10 сек)
+
+Создаём `lim = SlidingWindowLimiter(max_requests=2, window_seconds=10.0, clock_fn=...)` и отслеживаем ключ `"u1"`:
+
+| Время `now` | Порог `cutoff = now - 10` | Очистка слева (`ts <= cutoff`) | Состояние `deque` до проверки | Решение и ответ |
+| :--- | :--- | :--- | :--- | :--- |
+| `100.0` | `90.0` | — | `[]` (len=0 < 2) | **Запись `100.0`** → `allowed=True, remaining=1, retry_after=0.0` |
+| `104.0` | `94.0` | `100.0 > 94.0` (остаётся) | `[100.0]` (len=1 < 2) | **Запись `104.0`** → `allowed=True, remaining=0, retry_after=0.0` |
+| `106.0` | `96.0` | ничего не ушло | `[100.0, 104.0]` (len=2 >= 2) | **НЕ записываем `106.0`!** `retry_after = 100.0 + 10.0 - 106.0 = 4.0` → `allowed=False` |
+| `110.0` | `100.0` | `100.0 <= 100.0` → **`popleft()`!** | `[104.0]` (len=1 < 2) | **Запись `110.0`** → `allowed=True, remaining=0, retry_after=0.0` |
+
+> **Почему `deque` и почему отказ не пишется в лог:** метки времени идут по возрастанию, поэтому протухшие всегда лежат слева (`popleft()` за `O(1)`). Если бы отклонённый запрос на `t=106.0` записали в лог, окно оставалось бы забитым дольше положенного.
+""",
             "official_docs": {
                 "title": "Redis Docs: Sorted Sets (ZSET) & Rate Limiting Pattern",
                 "url": "https://redis.io/glossary/rate-limiting/",
@@ -817,7 +912,7 @@ def test_invalid_concurrency_range_and_defaults():
                 "ru_explanation": "В продакшне эти 3 команды оборачиваются в Lua-скрипт в Redis для атомарности, а сама математика Sliding Window идентична очереди/отсортированному логу меток времени.",
             },
             "notebook_prompt": {
-                "note_number": "M5-04",
+                "note_number": "M7-04",
                 "title": "Sliding Window Log (ZREMRANGEBYSCORE + ZCARD + ZADD)",
                 "what_to_draw": "Нарисуй временную ось со скользящим окном `[now - W, now]`, точки-запросы внутри и выбывшие слева точки (`ts <= now - W`).",
                 "why_it_matters": "Ограничение RPS и RPM (requests per minute) на API-шлюзе защищает от 429 у провайдера LLM и от истощения бюджета за минуту.",
@@ -844,7 +939,7 @@ def test_invalid_concurrency_range_and_defaults():
             "starter_code": """from __future__ import annotations
 
 import time
-from collections import deque
+from collections import defaultdict, deque
 from typing import Callable
 
 
@@ -855,9 +950,15 @@ class SlidingWindowLimiter:
         window_seconds: float,
         clock_fn: Callable[[], float] = time.monotonic,
     ) -> None:
+        # Шаг 1: Проверь max_requests >= 1 и window_seconds > 0 (иначе ValueError)
+        # Шаг 2: Сохрани параметры и создай словарь окон defaultdict(deque)
         raise NotImplementedError
 
     def allow(self, key: str) -> dict:
+        # Шаг 1: Получи now = float(self.clock_fn()) и cutoff = now - self.window_seconds
+        # Шаг 2: Удали из deque все старые метки window[0] <= cutoff через popleft()
+        # Шаг 3: Если len(window) >= max_requests -> верни allowed=False и retry_after_seconds без добавления now;
+        #        иначе добавь now в window и верни allowed=True и remaining
         raise NotImplementedError
 """,
             "reference_solution": """from __future__ import annotations
@@ -980,12 +1081,13 @@ def test_invalid_constructor_args():
             ],
         },
         {
-            "id": "m5-l5-ttl-lru-cache",
+            "id": "m7-l5-ttl-lru-cache",
             "order": 5,
             "title": "TTL + LRU Semantic Cache с метриками Hit Rate",
             "lesson_type": "python",
             "xp": 150,
             "estimated_minutes": 20,
+            "difficulty": "advanced",
             "theory_markdown": """### Экономия до 40% бюджета LLM: TTL + LRU Cache
 
 Частые повторяющиеся запросы пользователей не нужно каждый раз гонять через LLM или платный Embedding API — их кешируют в памяти или Redis с двумя механизмами вытеснения:
@@ -995,6 +1097,23 @@ def test_invalid_constructor_args():
    - `popitem(last=False)` за **O(1)** удаляет самый старый ключ (LRU).
 3. Перед вытеснением живого LRU-ключа полезно сначала очистить уже протухшие записи (`purge_expired()`).
 """,
+            "worked_example_markdown": """### Мини-пример: порядок ключей в OrderedDict при TTL + LRU
+
+Пусть `cache = TTLCache(max_size=2, default_ttl=5.0)`:
+
+1. **`t = 0.0`: `cache.set("A", 1)`** → `OrderedDict: [("A", (1, exp=5.0))]`
+2. **`t = 1.0`: `cache.set("B", 2)`** → `[("A", (1, 5.0)), ("B", (2, 6.0))]` (`"A"` — самый давний LRU слева, `"B"` — свежий MRU справа).
+3. **`t = 2.0`: `cache.get("A")`**:
+   - `2.0 < 5.0` → запись жива!
+   - `move_to_end("A")` меняет порядок на `[("B", (2, 6.0)), ("A", (1, 5.0))]`.
+   - `hits` становится `1`, возвращается `1`.
+4. **`t = 3.0`: `cache.set("C", 3)`** (кеш полон: `len == 2`):
+   - `purge_expired()` при `t = 3.0` ничего не удаляет (оба ключа ещё живы).
+   - `popitem(last=False)` вытесняет самый левый (LRU) ключ — **`"B"`** (а не `"A"`, потому что к `"A"` обращались в `t=2.0`!).
+   - Кеш: `[("A", (1, 5.0)), ("C", (3, 8.0))]`.
+5. **`t = 5.0`: `cache.get("A")`**:
+   - `now >= expires_at` (`5.0 >= 5.0`) → `"A"` протух! Удаляем `"A"`, `misses += 1`, возвращаем `None`.
+""",
             "official_docs": {
                 "title": "Python Docs: collections.OrderedDict (move_to_end / popitem)",
                 "url": "https://docs.python.org/3/library/collections.html#collections.OrderedDict",
@@ -1002,7 +1121,7 @@ def test_invalid_constructor_args():
                 "ru_explanation": "OrderedDict внутри хранит двусвязный список поверх хеш-таблицы, поэтому перестановка элемента в конец и удаление с начала выполняются за O(1).",
             },
             "notebook_prompt": {
-                "note_number": "M5-05",
+                "note_number": "M7-05",
                 "title": "OrderedDict: O(1) LRU + TTL Expiration",
                 "what_to_draw": "Нарисуй двусвязный список: слева LRU (вытесняется через popitem(last=False)), справа MRU (туда move_to_end(key) при get/set), а внутри каждого узла `(value, expires_at)`.",
                 "why_it_matters": "Классическая задача с системного собеседования (LeetCode 146 LRU Cache + TTL для продакшна).",
@@ -1045,18 +1164,26 @@ class TTLCache:
         default_ttl: float,
         clock_fn: Callable[[], float] = time.monotonic,
     ) -> None:
+        # Шаг 1: Проверь max_size >= 1 и default_ttl > 0 (иначе ValueError)
+        # Шаг 2: Инициализируй OrderedDict для (value, expires_at), счётчики hits и misses
         raise NotImplementedError
 
     def set(self, key: str, value: Any, ttl: float | None = None) -> None:
+        # Шаг 1: Если key уже есть — обнови (value, expires_at) и перенеси его в конец (move_to_end)
+        # Шаг 2: Если кеш полон — сначала purge_expired(), затем при необходимости popitem(last=False)
         raise NotImplementedError
 
     def get(self, key: str) -> Any | None:
+        # Шаг 1: Если ключа нет или now >= expires_at (удали его) -> misses += 1, верни None
+        # Шаг 2: Иначе -> move_to_end(key), hits += 1, верни value
         raise NotImplementedError
 
     def purge_expired(self) -> int:
+        # Шаг 1: Удали все ключи, где now >= expires_at, и верни число удалённых
         raise NotImplementedError
 
     def stats(self) -> dict:
+        # Шаг 1: Очисти протухшие записи и верни {"hits", "misses", "size", "hit_rate"} (при total == 0 -> 0.0)
         raise NotImplementedError
 """,
             "reference_solution": """from __future__ import annotations

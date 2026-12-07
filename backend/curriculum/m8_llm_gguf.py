@@ -1,14 +1,14 @@
-"""Module 6: LLM APIs & Local HuggingFace GGUF Serving."""
+"""Module 8: LLM APIs & Local HuggingFace GGUF Serving."""
 
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m6-llm-gguf",
-    "order": 6,
-    "code": "M6",
+    "id": "m8-llm-gguf",
+    "order": 8,
+    "code": "M8",
     "title": "LLM API и локальный HuggingFace GGUF",
     "subtitle": "Управление контекстным окном, Gemini AI Studio, GGUF на Mac Metal, Structured Outputs, Tool Loops и Fallback Router",
-    "grade_unlocked": "L6: LLM Systems Engineer",
+    "grade_unlocked": "L8: LLM Systems Engineer",
     "skills": [
         "Context Window Budgeting",
         "Gemini generateContent API",
@@ -19,7 +19,7 @@ MODULE: dict = {
     ],
     "ai_setup_required": "optional_gemini_or_gguf",
     "boss": {
-        "id": "boss-m6",
+        "id": "boss-m8",
         "title": "NexusAI Multi-Provider LLM Gateway",
         "workspace_dir": "student_workspace/nexus_ai/stage_6_llm",
         "xp_reward": 300,
@@ -143,12 +143,13 @@ def test_tool_loop_executes_and_recovers_error():
     },
     "lessons": [
         {
-            "id": "m6-l1-context-budget",
+            "id": "m8-l1-context-budget",
             "order": 1,
             "title": "Бюджет контекстного окна и Rolling Trimmer",
             "lesson_type": "python",
             "xp": 120,
             "estimated_minutes": 20,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Зачем нужен Context Window Budgeter\n\n"
                 "У каждой LLM есть жёсткий предел **context window** (например, 8K–128K токенов у локальных GGUF или 1M у Gemini). "
@@ -158,6 +159,21 @@ def test_tool_loop_executes_and_recovers_error():
                 "2. Из остальных сообщений (`user`, `assistant`, `tool`) с конца списка набираются самые свежие реплики, пока не исчерпан остаток `max_tokens`.\n"
                 "3. Итоговый список возвращается в **хронологическом порядке**, без мутации входных данных."
             ),
+            "worked_example_markdown": (
+                "**Вход:** `max_tokens = 25`, `per_message_overhead = 4`, счётчик по умолчанию `(len(text) + 3) // 4`:\n\n"
+                "- `[0]` `system`: `'Rule'` (4 симв. → `1` токен + `4` overhead = **5**)\n"
+                "- `[1]` `user`: `'Old question here'` (17 симв. → `(17+3)//4 = 5` + `4` = **9**)\n"
+                "- `[2]` `assistant`: `'Old reply'` (9 симв. → `3` + `4` = **7**)\n"
+                "- `[3]` `user`: `'New task'` (8 симв. → `2` + `4` = **6**)\n\n"
+                "**Разбор по шагам:**\n"
+                "1. Закрепляем `system`: стоимость `5 <= 25`, остаток бюджета `25 - 5 = 20`.\n"
+                "2. Идём по диалогу с конца (`reversed`):\n"
+                "   - `[3]` (`'New task'`): `6 <= 20` → берём, остаток `14`.\n"
+                "   - `[2]` (`'Old reply'`): `7 <= 14` → берём, остаток `7`.\n"
+                "   - `[1]` (`'Old question here'`): `9 > 7` → не влезает, делаем `break` (останавливаемся, чтобы не вырвать более старое сообщение с дырой в диалоге).\n"
+                "3. Разворачиваем отобранные реплики обратно в хронологический порядок и склеиваем с `system`.\n\n"
+                "**Ожидаемый вывод:** `[system('Rule'), assistant('Old reply'), user('New task')]` (итого `5 + 7 + 6 = 18 <= 25`)."
+            ),
             "official_docs": {
                 "title": "Gemini API — Token Counting & Context Window",
                 "url": "https://ai.google.dev/gemini-api/docs/tokens",
@@ -165,7 +181,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "В проде бюджет считается через tokenizer модели (или локальный fallback `ceil(len(text)/4)`), резервируя место под `max_output_tokens`.",
             },
             "notebook_prompt": {
-                "note_number": "M6-01",
+                "note_number": "M8-01",
                 "title": "Rolling Context Trimmer",
                 "what_to_draw": "Схему окна памяти: [Pinned System Prompt] + [Dropped Old Turns ...] + [Kept Latest Turns] <= max_tokens.",
                 "why_it_matters": "На собеседовании по LLM-системам часто спрашивают, как не потерять system prompt при обрезке длинного чата и не сломать порядок ролей.",
@@ -204,7 +220,10 @@ def test_tool_loop_executes_and_recovers_error():
                 "    token_counter: Callable[[str], int] | None = None,\n"
                 "    per_message_overhead: int = 4,\n"
                 ") -> list[dict]:\n"
-                "    # TODO: preserve system messages and newest turns within max_tokens\n"
+                "    # Шаг 1: проверьте max_tokens > 0 (иначе ValueError) и пустой список messages\n"
+                "    # Шаг 2: разделите сообщения на system_msgs и other_msgs (делая копии dict(m))\n"
+                "    # Шаг 3: посчитайте стоимость system_msgs; если она > max_tokens, выбросите ValueError\n"
+                "    # Шаг 4: идите по reversed(other_msgs), набирая сообщения пока помещаются, затем разверните и верните system_msgs + kept\n"
                 "    raise NotImplementedError('Implement trim_messages_to_budget')\n"
             ),
             "reference_solution": (
@@ -287,12 +306,13 @@ def test_tool_loop_executes_and_recovers_error():
             ],
         },
         {
-            "id": "m6-l2-multi-provider",
+            "id": "m8-l2-multi-provider",
             "order": 2,
             "title": "Multi-Provider Adapter: Gemini AI Studio и локальный GGUF",
             "lesson_type": "python",
             "xp": 130,
             "estimated_minutes": 25,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Облачный Gemini vs Локальный HuggingFace GGUF\n\n"
                 "На этапе продакшн-разработки AI-инженер комбинирует два мира:\n"
@@ -302,6 +322,19 @@ def test_tool_loop_executes_and_recovers_error():
                 "Через `llama.cpp` (`llama-server -hf AtomicChat/Qwen4-35B-A3B-GGUF --port 8080 -ngl 99`) или `Ollama` поднимается OpenAI-совместимый endpoint `/v1/chat/completions`.\n\n"
                 "Чтобы бизнес-логика не зависела от провайдера, пишут тонкий **Provider Adapter** (`build_provider_request` + `parse_provider_response`)."
             ),
+            "worked_example_markdown": (
+                "**Вход для `build_provider_request`:** `provider='gemini'`, `model='gemini-2.5-flash'`, `temperature=0.2`, сообщения:\n"
+                "`[{'role': 'system', 'content': 'Be concise'}, {'role': 'user', 'content': '2+2?'}, {'role': 'assistant', 'content': '4'}]`\n\n"
+                "**Разбор по шагам:**\n"
+                "1. Собираем `system`-сообщения в единую строку `'Be concise'` и кладём в `payload['systemInstruction'] = {'parts': [{'text': 'Be concise'}]}` (в `contents` они не попадают).\n"
+                "2. Оставшиеся сообщения маппим: `'user' -> 'user'`, `'assistant' -> 'model'`, текст оборачиваем в `parts: [{'text': ...}]`.\n"
+                "3. Добавляем `generationConfig: {'temperature': 0.2}` и `endpoint_suffix: '/models/gemini-2.5-flash:generateContent'`.\n"
+                "4. При разборе ответа `parse_provider_response` вытаскивает текст из `candidates[0].content.parts` (Gemini) или `choices[0].message.content` (GGUF) в единый словарь `{'text', 'prompt_tokens', 'completion_tokens', 'provider'}`.\n\n"
+                "**Ожидаемый `payload` для Gemini:**\n"
+                "```json\n"
+                "{\"systemInstruction\": {\"parts\": [{\"text\": \"Be concise\"}]}, \"contents\": [{\"role\": \"user\", \"parts\": [{\"text\": \"2+2?\"}]}, {\"role\": \"model\", \"parts\": [{\"text\": \"4\"}]}], \"generationConfig\": {\"temperature\": 0.2}}\n"
+                "```"
+            ),
             "official_docs": {
                 "title": "Google Gemini generateContent REST & llama.cpp server",
                 "url": "https://ai.google.dev/api/generate-content",
@@ -309,7 +342,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "Gemini использует `systemInstruction` + `contents[].parts[].text`, а локальный `llama-server` / Ollama следует стандарту OpenAI `choices[0].message.content`.",
             },
             "notebook_prompt": {
-                "note_number": "M6-02",
+                "note_number": "M8-02",
                 "title": "Provider Adapter Pattern",
                 "what_to_draw": "Таблицу маппинга полей: Internal Message -> [Gemini contents + systemInstruction] vs [GGUF /v1/chat/completions].",
                 "why_it_matters": "Позволяет переключать облачный Gemini и локальный GGUF одной переменной окружения без переписывания агентов.",
@@ -344,8 +377,13 @@ def test_tool_loop_executes_and_recovers_error():
                 "    model: str,\n"
                 "    temperature: float = 0.2,\n"
                 ") -> dict:\n"
+                "    # Шаг 1: для 'gemini' выделите system-сообщения в systemInstruction и сконвертируйте остальные в contents (assistant -> model)\n"
+                "    # Шаг 2: для 'local_gguf' / 'openai_compat' верните endpoint '/v1/chat/completions' с model, messages и temperature\n"
+                "    # Шаг 3: при неизвестном provider выбросите ValueError\n"
                 "    raise NotImplementedError('Implement build_provider_request')\n\n\n"
                 "def parse_provider_response(provider: str, raw_response: dict) -> dict:\n"
+                "    # Шаг 1: проверьте наличие candidates (gemini) или choices (local_gguf/openai_compat), при пустоте — ValueError\n"
+                "    # Шаг 2: извлеките текст и счётчики токенов из usageMetadata или usage с безопасным дефолтом 0\n"
                 "    raise NotImplementedError('Implement parse_provider_response')\n"
             ),
             "reference_solution": (
@@ -463,18 +501,29 @@ def test_tool_loop_executes_and_recovers_error():
             ],
         },
         {
-            "id": "m6-l3-structured-outputs",
+            "id": "m8-l3-structured-outputs",
             "order": 3,
             "title": "Structured Outputs: парсинг JSON и авто-ремонт в Pydantic v2",
             "lesson_type": "python",
             "xp": 140,
             "estimated_minutes": 25,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Надёжный Structured Output без галлюцинаций схемы\n\n"
                 "Даже когда вы просите LLM вернуть чистый JSON, локальные модели (иногда и облачные) оборачивают ответ в ` ```json ... ``` `, добавляют преамбулу `Вот ваш JSON:` или нарушают ограничение поля (например, `confidence = 1.5`).\n\n"
                 "Production-пайплайн **Structured Outputs** состоит из двух слоёв:\n"
                 "1. **Sanitizer (`extract_json_block`)**: снимает markdown code fences и вырезает JSON-объект/массив по границам `{...}` / `[...]`.\n"
                 "2. **Validation + Self-Repair (`parse_with_repair`)**: валидирует через `Model.model_validate_json(...)`. При `ValidationError` или битом JSON формируется **repair prompt** с текстом ошибки и `Model.model_json_schema()`, и модель сама чинит вывод."
+            ),
+            "worked_example_markdown": (
+                "**Вход:** модель `Review(rating: int = Field(ge=1, le=5))`, `max_retries = 2`.\n\n"
+                "**Разбор по шагам:**\n"
+                "1. **Попытка 1**: LLM возвращает грязный ответ: `'Вот JSON:\\n```json\\n{\"rating\": 9}\\n```'`.\n"
+                "   - `extract_json_block` снимает ` ```json ... ``` ` и вырезает `'{\"rating\": 9}'`.\n"
+                "   - `Review.model_validate_json(...)` падает с `ValidationError: Input should be <= 5`.\n"
+                "2. **Попытка 2 (Repair)**: `parse_with_repair` формирует repair-промпт, куда включает исходный `prompt`, прошлый ответ, текст `ValidationError` и `json.dumps(Review.model_json_schema())`.\n"
+                "   - LLM исправляется и отдаёт `'{\"rating\": 4}'` → валидация проходит!\n\n"
+                "**Ожидаемый вывод:** экземпляр `Review(rating=4)`. *Частая ошибка:* забыть `+ 1` к `max_retries` (всего должно быть до `1 + max_retries` вызовов `llm_fn`)."
             ),
             "official_docs": {
                 "title": "Pydantic v2 — model_validate_json & model_json_schema",
@@ -483,7 +532,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "`model_validate_json` парсит и валидирует JSON за один проход в Rust-ядре Pydantic v2, а `model_json_schema()` даёт готовую схему для repair-промпта.",
             },
             "notebook_prompt": {
-                "note_number": "M6-03",
+                "note_number": "M8-03",
                 "title": "Structured Output Repair Loop",
                 "what_to_draw": "Блок-схему: Prompt -> LLM -> extract_json_block -> Pydantic validate -> [OK: Return] / [Fail: Repair Prompt + Schema -> Retry].",
                 "why_it_matters": "Обеспечивает 99%+ надёжность интеграции LLM с базой данных и API даже на компактных локальных GGUF моделях.",
@@ -514,6 +563,9 @@ def test_tool_loop_executes_and_recovers_error():
                 "from pydantic import BaseModel, ValidationError\n\n"
                 "T = TypeVar('T', bound=BaseModel)\n\n\n"
                 "def extract_json_block(raw_text: str) -> str:\n"
+                "    # Шаг 1: если есть markdown fence ```json ... ``` или ``` ... ```, достаньте содержимое\n"
+                "    # Шаг 2: найдите самый ранний '{' или '[' и соответствующий последний '}' или ']'\n"
+                "    # Шаг 3: если границы не найдены или неверны, выбросите ValueError\n"
                 "    raise NotImplementedError('Implement extract_json_block')\n\n\n"
                 "def parse_with_repair(\n"
                 "    llm_fn: Callable[[str], str],\n"
@@ -521,6 +573,9 @@ def test_tool_loop_executes_and_recovers_error():
                 "    model_cls: type[T],\n"
                 "    max_retries: int = 2,\n"
                 ") -> T:\n"
+                "    # Шаг 1: подготовьте JSON-схему model_cls.model_json_schema() и запустите цикл range(max_retries + 1)\n"
+                "    # Шаг 2: вызовите llm_fn, извлеките JSON и проверьте через model_cls.model_validate_json(...)\n"
+                "    # Шаг 3: при (ValueError, ValidationError) соберите repair-промпт с ошибкой и схемой; после цикла — ValueError\n"
                 "    raise NotImplementedError('Implement parse_with_repair')\n"
             ),
             "reference_solution": (
@@ -614,12 +669,13 @@ def test_tool_loop_executes_and_recovers_error():
             ],
         },
         {
-            "id": "m6-l4-tool-calling-loop",
+            "id": "m8-l4-tool-calling-loop",
             "order": 4,
             "title": "Native Tool Calling Loop без фреймворков",
             "lesson_type": "python",
             "xp": 150,
             "estimated_minutes": 30,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Как на самом деле работает Function Calling под капотом\n\n"
                 "Фреймворки скрывают простой `while`-цикл, который полезно писать руками:\n"
@@ -629,6 +685,17 @@ def test_tool_loop_executes_and_recovers_error():
                 "4. Если инструмент упал, ошибку возвращают модели строкой (`Error: ...`) — умная модель исправит аргументы на следующем шаге!\n"
                 "5. Обязателен предохранитель `max_steps`, иначе агент уйдёт в бесконечный цикл."
             ),
+            "worked_example_markdown": (
+                "**Вход:** `user_prompt = 'Курс USD?'`, `tools_registry = {'fx': lambda pair: {'rate': 92.5}}`, `max_steps = 4`.\n\n"
+                "**Разбор по шагам:**\n"
+                "1. Инициализируем `messages = [system, user]` и `tool_history = []`.\n"
+                "2. **Шаг 1**: `llm_fn(list(messages))` возвращает `{'type': 'tool_calls', 'tool_calls': [{'id': 'c1', 'name': 'fx', 'arguments': '{\"pair\": \"USD\"}'}]}`.\n"
+                "   - Добавляем в `messages` запись `{'role': 'assistant', 'tool_calls': [...]}`.\n"
+                "   - Парсим JSON-строку `arguments` в `{'pair': 'USD'}`, вызываем `fx(pair='USD')` → `{'rate': 92.5}`.\n"
+                "   - Сохраняем `{'name': 'fx', 'arguments': {'pair': 'USD'}, 'result': {'rate': 92.5}}` в `tool_history` и добавляем `{'role': 'tool', 'tool_call_id': 'c1', 'name': 'fx', 'content': '{\"rate\": 92.5}'}`.\n"
+                "3. **Шаг 2**: `llm_fn(list(messages))` видит результат тула и отдаёт `{'type': 'final', 'content': '92.5'}`.\n\n"
+                "**Ожидаемый вывод:** `{'answer': '92.5', 'steps': 2, 'tool_history': [...], 'messages': [...]}`. *Частая ошибка:* уронить весь цикл вместо передачи `'Error: ...'` в `role='tool'` при ошибке инструмента."
+            ),
             "official_docs": {
                 "title": "Gemini Function Calling & Tool Loop Architecture",
                 "url": "https://ai.google.dev/gemini-api/docs/function-calling",
@@ -636,7 +703,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "LLM никогда не выполняет код сама — она лишь эмитит намерение (`tool_call`), а оркестратор исполняет функцию и возвращает наблюдение обратно в контекст.",
             },
             "notebook_prompt": {
-                "note_number": "M6-04",
+                "note_number": "M8-04",
                 "title": "Native Tool Calling Loop",
                 "what_to_draw": "Кольцо: User Prompt -> LLM -> [tool_calls?] -> Registry Exec (try/except) -> Append role=tool -> back to LLM | [final?] -> Return.",
                 "why_it_matters": "Понимание этого цикла позволяет отлаживать любого агента и не зависеть от магии тяжёлых фреймворков.",
@@ -679,6 +746,10 @@ def test_tool_loop_executes_and_recovers_error():
                 "    system_prompt: str = 'You are a helpful AI assistant.',\n"
                 "    max_steps: int = 5,\n"
                 ") -> dict:\n"
+                "    # Шаг 1: инициализируйте messages (system + user) и tool_history = []\n"
+                "    # Шаг 2: цикл for step in range(1, max_steps + 1): вызовите llm_fn(list(messages))\n"
+                "    # Шаг 3: при type == 'final' добавьте ответ ассистента и верните итоговый словарь\n"
+                "    # Шаг 4: при type == 'tool_calls' выполните каждый вызов (парсинг JSON, поиск в registry, try/except) и добавьте role='tool'; после цикла — RuntimeError\n"
                 "    raise NotImplementedError('Implement execute_tool_loop')\n"
             ),
             "reference_solution": (
@@ -792,12 +863,13 @@ def test_tool_loop_executes_and_recovers_error():
             ],
         },
         {
-            "id": "m6-l5-router-fallback-cost",
+            "id": "m8-l5-router-fallback-cost",
             "order": 5,
             "title": "Resilient Model Router: Fallback 429/503 и Cost Tracker",
             "lesson_type": "python",
             "xp": 160,
             "estimated_minutes": 30,
+            "difficulty": "advanced",
             "theory_markdown": (
                 "### 20/80: Отказоустойчивый роутер и контроль бюджета\n\n"
                 "В продакшне облачный LLM API регулярно отвечает `429 Too Many Requests` или `503 Service Unavailable`. "
@@ -807,6 +879,15 @@ def test_tool_loop_executes_and_recovers_error():
                 "При клиентских ошибках (`400 Bad Request`, `401 Unauthorized`) переключение бесполезно — ошибка пробрасывается сразу.\n"
                 "2. **Cost & Token Tracker**: считает стоимость каждого запроса по формуле `(prompt_tokens * input_cost + completion_tokens * output_cost) / 1_000_000` и копит агрегированную телеметрию."
             ),
+            "worked_example_markdown": (
+                "**Вход:** два endpoint'а: `[0] cloud-mini` (`in=0.20, out=0.80` за 1M токенов) и `[1] local-gguf` (`0.0 / 0.0`).\n\n"
+                "**Сценарий 1 (Fallback + Cost):**\n"
+                "1. `cloud-mini` кидает `ProviderError(429, 'cloud-mini', 'quota')`. Код `429` входит в `retryable_codes`, поэтому переходим к индексу `1`.\n"
+                "2. `local-gguf` отвечает `{'text': 'ok', 'prompt_tokens': 500, 'completion_tokens': 100}`.\n"
+                "3. Стоимость `cost_usd = (500 * 0.0 + 100 * 0.0) / 1_000_000 = 0.0`, `fallback_used = True` (`idx = 1 > 0`).\n\n"
+                "**Сценарий 2 (Успех Primary и расчёт USD):** если `cloud-mini` обработал `200_000` входных и `100_000` выходных токенов:\n"
+                "`cost_usd = (200_000 * 0.20 + 100_000 * 0.80) / 1_000_000 = 0.12`. При `401` ошибка пробрасывается сразу без вызова `local-gguf`."
+            ),
             "official_docs": {
                 "title": "LLM Gateway Fallback & Cost Accounting Pattern",
                 "url": "https://ai.google.dev/gemini-api/docs/rate-limits",
@@ -814,7 +895,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "Различайте retryable ошибки инфраструктуры (429/5xx) и фатальные ошибки запроса (400/401/403), чтобы не скрывать баги аутентификации за fallback-цепочкой.",
             },
             "notebook_prompt": {
-                "note_number": "M6-05",
+                "note_number": "M8-05",
                 "title": "Resilient Router & Cost Tracker",
                 "what_to_draw": "Decision tree: Primary call -> [200: calc cost & return] | [429/503: try Secondary] | [400/401: fail fast].",
                 "why_it_matters": "Production AI-сервисы оценивают по SLA (uptime при лимитах API) и FinOps (контроль стоимости токенов).",
@@ -859,10 +940,15 @@ def test_tool_loop_executes_and_recovers_error():
                 "        endpoints: list[ModelEndpoint],\n"
                 "        retryable_codes: tuple[int, ...] = (429, 500, 502, 503, 504),\n"
                 "    ) -> None:\n"
+                "        # Шаг 1: сохраните копию endpoints, множество retryable_codes и обнулите счётчики метрик\n"
                 "        raise NotImplementedError('Implement ResilientRouter.__init__')\n\n"
                 "    def generate(self, prompt: str) -> dict:\n"
+                "        # Шаг 1: проверьте, что endpoints не пуст (иначе RuntimeError)\n"
+                "        # Шаг 2: перебирайте enumerate(self.endpoints); при ProviderError пробрасывайте, если код не retryable\n"
+                "        # Шаг 3: при успехе обновите счётчики токенов/USD/calls_by_model и верните словарь ответа (fallback_used = idx > 0)\n"
                 "        raise NotImplementedError('Implement ResilientRouter.generate')\n\n"
                 "    def get_metrics(self) -> dict:\n"
+                "        # Шаг 1: верните агрегированные счётчики и копию calls_by_model\n"
                 "        raise NotImplementedError('Implement ResilientRouter.get_metrics')\n"
             ),
             "reference_solution": (

@@ -14,6 +14,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app import db
 from app.main import app
+from app.services import error_explainer, gamification
 from app.services.sql_runner import run_sql_lesson
 from curriculum import get_all_modules
 from curriculum.schema import ModuleSpec, SqlSetupSpec
@@ -53,9 +54,11 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                         "order": 1,
                         "title": "Sample Lesson",
                         "lesson_type": "python",
+                        "difficulty": "beginner",
                         "xp": 100,
                         "estimated_minutes": 10,
                         "theory_markdown": "Theory",
+                        "worked_example_markdown": "Пример: `add(2, 3)` → `5`.",
                         "official_docs": {
                             "title": "Docs",
                             "url": "https://docs.python.org",
@@ -169,11 +172,16 @@ def test_dashboard_roadmap_and_lesson_detail(client: TestClient):
     modules = roadmap.json()["modules"]
     assert len(modules) >= 1
 
-    first_lesson_id = modules[0]["lessons"][0]["id"]
+    first_lesson = modules[0]["lessons"][0]
+    assert first_lesson["difficulty"] in {"beginner", "intermediate", "advanced"}
+    first_lesson_id = first_lesson["id"]
     detail = client.get(f"/api/lessons/{first_lesson_id}")
     assert detail.status_code == 200
     ld = detail.json()
     assert ld["id"] == first_lesson_id
+    assert ld["difficulty"] in {"beginner", "intermediate", "advanced"}
+    assert isinstance(ld["worked_example_markdown"], str)
+    assert ld["ai_setup_required"] == modules[0]["ai_setup_required"]
     assert ld["max_xp_multiplier"] == 1.5
     assert ld["reference_solution"] is None
     assert ld["can_unlock_solution"] is False
@@ -384,3 +392,325 @@ def test_boss_verify_endpoint(client: TestClient):
 
     missing = client.post("/api/boss/boss-does-not-exist/verify")
     assert missing.status_code == 404
+
+
+def test_sample_fallback_module_and_error_explanations_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    test_db = tmp_path / "fallback_test.db"
+    monkeypatch.setenv("FORGE_DB_PATH", str(test_db))
+    db.init_db(test_db)
+
+    fallback_mod = ModuleSpec.model_validate(
+        {
+            "id": "m10-sample",
+            "order": 10,
+            "code": "M10",
+            "title": "Sample M10",
+            "subtitle": "Fallback test",
+            "grade_unlocked": "L9: AI Engineer 2027",
+            "skills": ["Python"],
+            "ai_setup_required": "none",
+            "boss": {
+                "id": "boss-m10-sample",
+                "title": "Boss 10",
+                "workspace_dir": "student_workspace/nexus_ai/stage_1_core",
+                "xp_reward": 300,
+                "description_markdown": "Boss",
+                "deliverables": ["parser.py"],
+                "notebook_blueprint": "Draw",
+                "test_code": "def test_fail():\n    assert False\n",
+            },
+            "lessons": [
+                {
+                    "id": "m10-l1-sample",
+                    "order": 1,
+                    "title": "Fallback Add",
+                    "lesson_type": "python",
+                    "difficulty": "beginner",
+                    "xp": 100,
+                    "estimated_minutes": 10,
+                    "theory_markdown": "Theory",
+                    "worked_example_markdown": "Вход: `add(2, 3)` → Шаги → Вывод: `5`.",
+                    "official_docs": {
+                        "title": "Docs",
+                        "url": "https://docs.python.org",
+                        "signature": "def add(a: int, b: int) -> int",
+                        "ru_explanation": "Сложение",
+                    },
+                    "notebook_prompt": {
+                        "note_number": "M10-01",
+                        "title": "Note",
+                        "what_to_draw": "Diagram",
+                        "why_it_matters": "Matters",
+                    },
+                    "interview_trap": {
+                        "question": "Why?",
+                        "ideal_answer": "Because.",
+                    },
+                    "task_markdown": "Write add(a, b)",
+                    "starter_code": "def add(a, b):\n    pass\n",
+                    "reference_solution": "def add(a, b):\n    return a + b\n",
+                    "test_code": "from solution import add\ndef test_add():\n    assert add(2, 3) == 5\n",
+                    "hints": [
+                        {"level": 1, "penalty_pct": 15, "title": "H1", "content": "H1"},
+                        {"level": 2, "penalty_pct": 30, "title": "H2", "content": "H2"},
+                        {"level": 3, "penalty_pct": 50, "title": "H3", "content": "H3"},
+                    ],
+                },
+                {
+                    "id": "m10-l2-defaults",
+                    "order": 2,
+                    "title": "Defaults Check",
+                    "lesson_type": "python",
+                    "xp": 100,
+                    "estimated_minutes": 10,
+                    "theory_markdown": "Theory 2",
+                    "official_docs": {
+                        "title": "Docs",
+                        "url": "https://docs.python.org",
+                        "signature": "def id_fn(x)",
+                        "ru_explanation": "Возврат",
+                    },
+                    "notebook_prompt": {
+                        "note_number": "M10-02",
+                        "title": "Note 2",
+                        "what_to_draw": "Diagram",
+                        "why_it_matters": "Matters",
+                    },
+                    "interview_trap": {"question": "Q", "ideal_answer": "A"},
+                    "task_markdown": "Return x",
+                    "starter_code": "def id_fn(x):\n    pass\n",
+                    "reference_solution": "def id_fn(x):\n    return x\n",
+                    "test_code": "from solution import id_fn\ndef test_id():\n    assert id_fn(1) == 1\n",
+                    "hints": [
+                        {"level": 1, "penalty_pct": 15, "title": "H1", "content": "H1"},
+                        {"level": 2, "penalty_pct": 30, "title": "H2", "content": "H2"},
+                        {"level": 3, "penalty_pct": 50, "title": "H3", "content": "H3"},
+                    ],
+                },
+            ],
+        }
+    )
+
+    import app.main as main_mod
+    import app.services.gamification as gam_mod
+
+    monkeypatch.setattr(main_mod, "get_all_modules", lambda: [fallback_mod])
+    monkeypatch.setattr(gam_mod, "get_all_modules", lambda: [fallback_mod])
+    monkeypatch.setattr(
+        main_mod,
+        "get_lesson_by_id",
+        lambda lid: next(((fallback_mod, l) for l in fallback_mod.lessons if l.id == lid), None),
+    )
+    monkeypatch.setattr(
+        main_mod,
+        "get_boss_by_id",
+        lambda bid: (fallback_mod, fallback_mod.boss) if bid == fallback_mod.boss.id else None,
+    )
+
+    with TestClient(app) as c:
+        rm = c.get("/api/roadmap").json()["modules"][0]
+        assert rm["lessons"][0]["difficulty"] == "beginner"
+        assert rm["lessons"][1]["difficulty"] == "intermediate"
+
+        d1 = c.get("/api/lessons/m10-l1-sample").json()
+        assert d1["difficulty"] == "beginner"
+        assert d1["worked_example_markdown"] == "Вход: `add(2, 3)` → Шаги → Вывод: `5`."
+        assert d1["ai_setup_required"] == "none"
+
+        d2 = c.get("/api/lessons/m10-l2-defaults").json()
+        assert d2["difficulty"] == "intermediate"
+        assert d2["worked_example_markdown"] == ""
+
+        # 1) AssertionError on None return (using print instead of return)
+        none_run = c.post(
+            "/api/lessons/m10-l1-sample/run",
+            json={"code": "def add(a, b):\n    print(a + b)\n"},
+        ).json()
+        assert none_run["passed"] is False
+        assert len(none_run["error_explanations"]) >= 1
+        assert none_run["error_explanations"][0]["error_type"] == "AssertionError"
+        assert "return" in none_run["error_explanations"][0]["explanation"].lower()
+        assert "print()" in none_run["error_explanations"][0]["explanation"].lower()
+
+        # 2) NameError
+        name_run = c.post(
+            "/api/lessons/m10-l1-sample/run",
+            json={"code": "def add(a, b):\n    return unknown_total\n"},
+        ).json()
+        assert name_run["passed"] is False
+        assert name_run["error_explanations"][0]["error_type"] == "NameError"
+        assert "unknown_total" in name_run["error_explanations"][0]["headline"]
+
+        # 3) SyntaxError (missing colon)
+        syntax_run = c.post(
+            "/api/lessons/m10-l1-sample/run",
+            json={"code": "def add(a, b)\n    return a + b\n"},
+        ).json()
+        assert syntax_run["passed"] is False
+        assert syntax_run["error_explanations"][0]["error_type"] == "SyntaxError"
+        assert ":" in syntax_run["error_explanations"][0]["headline"]
+
+        # 4) Passing run clears error_explanations
+        ok_run = c.post(
+            "/api/lessons/m10-l1-sample/run",
+            json={"code": "def add(a, b):\n    return a + b\n"},
+        ).json()
+        assert ok_run["passed"] is True
+        assert ok_run["error_explanations"] == []
+
+
+def test_error_explainer_live_and_sql_cases(client: TestClient):
+    py_lessons = _get_python_lessons(client)
+    lesson_id = py_lessons[0]["id"]
+
+    # Live endpoint check for SyntaxError
+    res_syn = client.post(
+        f"/api/lessons/{lesson_id}/run",
+        json={"code": "def broken_fn(x)\n    return x\n"},
+    ).json()
+    assert res_syn["passed"] is False
+    assert res_syn["error_explanations"]
+    assert res_syn["error_explanations"][0]["error_type"] == "SyntaxError"
+    assert set(res_syn["error_explanations"][0].keys()) == {
+        "error_type",
+        "headline",
+        "explanation",
+        "what_to_check",
+    }
+
+    # Direct unit checks for SQL and extra Python error categories
+    sql_tbl = error_explainer.explain_pytest_failure(
+        tests=[{"name": "sql_execution", "passed": False, "message": "SQLite error: no such table: chunks"}],
+        stderr="SQLite error: no such table: chunks",
+        stdout="",
+        student_code="SELECT * FROM chunks",
+        lesson_type="sql",
+        sql_diff_hint="SQLite error: no such table: chunks",
+    )
+    assert len(sql_tbl) == 1
+    assert sql_tbl[0]["error_type"] == "SQLTableError"
+    assert "chunks" in sql_tbl[0]["headline"]
+
+    sql_forb = error_explainer.explain_pytest_failure(
+        tests=[],
+        stderr="FORBIDDEN SQL: DROP TABLE users",
+        stdout="",
+        student_code="DROP TABLE users;",
+        lesson_type="sql",
+    )
+    assert sql_forb[0]["error_type"] == "ForbiddenSQL"
+
+    py_multi = error_explainer.explain_pytest_failure(
+        tests=[
+            {"name": "t1", "passed": False, "message": "E   ZeroDivisionError: division by zero"},
+            {"name": "t2", "passed": False, "message": "E   IndexError: list index out of range"},
+            {"name": "t3", "passed": False, "message": "E   KeyError: 'api_key'"},
+            {"name": "t4", "passed": False, "message": "E   TypeError: unsupported operand type(s) for +: 'int' and 'str'"},
+        ],
+        stderr="",
+        stdout="",
+        student_code="",
+    )
+    assert len(py_multi) == 3  # capped at 3
+
+    # Verify AssertionError value mismatch (expected vs actual)
+    eq_exp = error_explainer.explain_pytest_failure(
+        tests=[{"name": "t_eq", "passed": False, "message": "E   assert 2 == 5\nE    +  where 2 = add(1, 1)"}],
+        stderr="",
+        stdout="",
+        student_code="def add(a, b):\n    return 2\n",
+    )
+    assert eq_exp[0]["error_type"] == "AssertionError"
+    assert "2" in eq_exp[0]["explanation"] and "5" in eq_exp[0]["explanation"]
+
+    # Verify IndentationError, TypeError, TimeoutError, and extra SQL cases
+    indent_exp = error_explainer.explain_pytest_failure(
+        tests=[{"name": "col", "passed": False, "message": "E   IndentationError: expected an indented block"}],
+        stderr="",
+        stdout="",
+        student_code="def f():\nreturn 1\n",
+    )
+    assert indent_exp[0]["error_type"] == "IndentationError"
+
+    type_exp = error_explainer.explain_pytest_failure(
+        tests=[{"name": "t_arg", "passed": False, "message": "E   TypeError: f() missing 1 required positional argument: 'b'"}],
+        stderr="",
+        stdout="",
+        student_code="def f(a, b): return a\n",
+    )
+    assert type_exp[0]["error_type"] == "TypeError"
+
+    timeout_exp = error_explainer.explain_pytest_failure(
+        tests=[{"name": "timeout", "passed": False, "message": "Execution timed out after 8s"}],
+        stderr="Execution timed out after 8s",
+        stdout="",
+        student_code="while True: pass\n",
+    )
+    assert timeout_exp[0]["error_type"] == "TimeoutError"
+
+    sql_col = error_explainer.explain_pytest_failure(
+        tests=[],
+        stderr="SQLite error: no such column: score",
+        stdout="",
+        student_code="SELECT score FROM users",
+        lesson_type="sql",
+    )
+    assert sql_col[0]["error_type"] == "SQLColumnError"
+
+    sql_amb = error_explainer.explain_pytest_failure(
+        tests=[],
+        stderr="SQLite error: ambiguous column name: id",
+        stdout="",
+        student_code="SELECT id FROM a JOIN b ON a.id = b.id",
+        lesson_type="sql",
+    )
+    assert sql_amb[0]["error_type"] == "SQLAmbiguousColumn"
+
+    sql_syn = error_explainer.explain_pytest_failure(
+        tests=[],
+        stderr='SQLite error: near "FROM": syntax error',
+        stdout="",
+        student_code="SELECT FROM users",
+        lesson_type="sql",
+    )
+    assert sql_syn[0]["error_type"] == "SQLSyntaxError"
+
+    sql_ord = error_explainer.explain_pytest_failure(
+        tests=[],
+        stderr="",
+        stdout="",
+        student_code="SELECT name FROM users",
+        lesson_type="sql",
+        sql_diff_hint="Строки совпадают по содержимому, но нарушен порядок (проверьте ORDER BY).",
+    )
+    assert sql_ord[0]["error_type"] == "SQLOrderMismatch"
+
+
+def test_gamification_ranks_and_orphaned_rows_filtering(tmp_path: Path):
+    assert gamification.compute_rank(0)["rank_code"] == "L0"
+    l9 = gamification.compute_rank(6600)
+    assert l9["rank_code"] == "L9"
+    assert l9["rank_title"] == "AI Engineer 2027"
+
+    test_db = tmp_path / "orphan_filter.db"
+    db.init_db(test_db)
+    with db.get_connection(test_db) as conn:
+        # Insert orphaned records that do not match any active curriculum ID
+        conn.execute(
+            "INSERT INTO lesson_progress (lesson_id, status, best_xp) VALUES ('orphan-lesson-99', 'completed', 150)"
+        )
+        conn.execute(
+            "INSERT INTO notebook_entries (lesson_id, completed, xp_awarded) VALUES ('orphan-lesson-99', 1, 15)"
+        )
+        conn.execute(
+            "INSERT INTO boss_progress (boss_id, completed, xp_awarded) VALUES ('orphan-boss-99', 1, 300)"
+        )
+
+        gamification.evaluate_and_unlock_achievements(conn)
+        profile = gamification.build_profile_payload(conn)
+        assert profile["lessons_completed"] == 0
+        assert profile["notebooks_logged"] == 0
+        assert profile["bosses_completed"] == 0
+        assert not any(a["unlocked"] for a in profile["achievements"])

@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m4-fastapi",
-    "order": 4,
-    "code": "M4",
+    "id": "m6-fastapi",
+    "order": 6,
+    "code": "M6",
     "title": "FastAPI Production Backend",
     "subtitle": "APIRouter, Pydantic v2, Dependency Injection, Bearer Auth, SSE-стриминг и Middleware",
-    "grade_unlocked": "L4: FastAPI Backend Engineer",
+    "grade_unlocked": "L6: FastAPI Backend Engineer",
     "skills": [
         "APIRouter & Pydantic v2 Contracts",
         "Dependency Injection (Depends) & Overrides",
@@ -16,11 +16,11 @@ MODULE: dict = {
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m4",
+        "id": "boss-m6",
         "title": "NexusAI Stage 4: FastAPI Gateway с Auth, DI и SSE",
         "workspace_dir": "student_workspace/nexus_ai/stage_4_api",
         "xp_reward": 300,
-        "description_markdown": """## Босс-проект M4: NexusAI Production FastAPI Gateway
+        "description_markdown": """## Босс-проект M6 (Stage 4 NexusAI): NexusAI Production FastAPI Gateway
 
 Собери единый HTTP-шлюз для **NexusAI** в `student_workspace/nexus_ai/stage_4_api/`:
 
@@ -146,12 +146,13 @@ def test_sse_streaming_endpoint():
     },
     "lessons": [
         {
-            "id": "m4-l1-router-pydantic",
+            "id": "m6-l1-router-pydantic",
             "order": 1,
             "title": "APIRouter, Pydantic v2 контракты и HTTPException",
             "lesson_type": "python",
             "xp": 120,
             "estimated_minutes": 15,
+            "difficulty": "intermediate",
             "theory_markdown": """### Чистые контракты API в FastAPI
 
 В продакшн-бэкенде маршруты не сваливают в один файл — их делят на модули через **`APIRouter(prefix=..., tags=...)`** и подключают в `FastAPI()` через `app.include_router(router)`.
@@ -162,6 +163,21 @@ def test_sse_streaming_endpoint():
 - При отсутствии ресурса выбрасывай **`HTTPException(status_code=404, detail="Chat not found")`** — никогда не возвращай `200 OK` с `{"error": ...}`!
 - Валидация через `Field(..., min_length=1, max_length=120)` и `@field_validator` автоматически возвращает клиенту **`422 Unprocessable Entity`**.
 """,
+            "worked_example_markdown": """### Мини-пример: жизненный цикл POST /prompts (вход → валидация → ответ)
+
+Представим мини-роутер для сохранения промптов с `APIRouter(prefix="/prompts")`:
+
+1. **Валидный запрос:** `POST /prompts` с телом `{"name": "  System Prompt  ", "max_tokens": 500}`:
+   - Pydantic запускает `Field(..., min_length=1)` и `@field_validator("name")`, обрезает пробелы → `payload.name = "System Prompt"`.
+   - Хендлер `@router.post("", status_code=201, response_model=PromptResponse)` берёт локальный `next_id = 1`, кладёт запись в локальный `store` внутри `create_app()` и инкрементирует счётчик (`next_id = 2`).
+   - Ответ клиенту: **`201 Created`**, JSON `{"id": 1, "name": "System Prompt", "max_tokens": 500}`.
+2. **Невалидный запрос:** `POST /prompts` с телом `{"name": "   "}`:
+   - `strip()` даёт `""`, валидатор бросает `ValueError` → FastAPI сам возвращает **`422 Unprocessable Entity`**.
+3. **Несуществующий ресурс:** `GET /prompts/99`:
+   - `99 not in store` → `raise HTTPException(status_code=404, detail="Prompt not found")` → клиент получает **`404 Not Found`**.
+
+> **Почему `@router.post("")` без `/` и `store` внутри `create_app()`:** путь `""` с `prefix="/prompts"` регистрирует ровно `POST /prompts` (без 307-редиректа на `/prompts/`), а локальный `store` изолирует разные экземпляры приложения в тестах.
+""",
             "official_docs": {
                 "title": "FastAPI Docs: Bigger Applications - Multiple Files (APIRouter)",
                 "url": "https://fastapi.tiangolo.com/tutorial/bigger-applications/",
@@ -169,7 +185,7 @@ def test_sse_streaming_endpoint():
                 "ru_explanation": "APIRouter работает как мини-приложение FastAPI: задаёт общий prefix, теги для OpenAPI/Swagger и общие dependencies.",
             },
             "notebook_prompt": {
-                "note_number": "M4-01",
+                "note_number": "M6-01",
                 "title": "Граница валидации: Request Model vs Domain vs Response Model",
                 "what_to_draw": "Нарисуй 3 слоя: HTTP JSON -> CreateChatRequest (422 при ошибке) -> In-Memory/DB Store -> ChatResponse (201/200, фильтрует лишние поля).",
                 "why_it_matters": "Чёткая граница Pydantic-схем не даёт случайно утечь внутренним полям БД в API-ответ и избавляет от ручных if-проверок в хендлерах.",
@@ -196,6 +212,8 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class CreateChatRequest(BaseModel):
+    # Шаг 1: Добавь ограничения Field(..., min_length=1, max_length=100) и temperature (0.0..2.0, default=0.7)
+    # Шаг 2: Добавь @field_validator("title"), чтобы .strip() и отклонять пустую строку через ValueError
     title: str
 
 
@@ -207,7 +225,8 @@ class ChatResponse(BaseModel):
 
 def create_app() -> FastAPI:
     app = FastAPI()
-    # TODO: create APIRouter(prefix="/chats"), register POST/GET routes, include_router
+    # Шаг 3: Создай APIRouter(prefix="/chats", tags=["chats"]) и локальные store: dict[int, dict] = {}, next_id = 1
+    # Шаг 4: Реализуй POST "", GET "", GET "/{chat_id}" (с 404 через HTTPException) и вызови app.include_router(router)
     return app
 """,
             "reference_solution": r"""from __future__ import annotations
@@ -327,18 +346,32 @@ def test_list_chats_isolated_per_app_instance():
             ],
         },
         {
-            "id": "m4-l2-depends-pagination",
+            "id": "m6-l2-depends-pagination",
             "order": 2,
             "title": "Dependency Injection (Depends): БД, конфиг и пагинация",
             "lesson_type": "python",
             "xp": 130,
             "estimated_minutes": 18,
+            "difficulty": "intermediate",
             "theory_markdown": """### Dependency Injection — суперсила FastAPI
 
 `Depends(...)` превращает зависимости (конфиг, сессия БД, пагинация, авторизация) в декларативные параметры функции:
 1. **Переиспользование:** класс или функция `PaginationParams` с `Query(10, ge=1, le=50)` подключается одной строкой в 20 разных эндпоинтах.
 2. **Тестируемость:** через `app.dependency_overrides[get_db] = mock_get_db` ты подменяешь продакшн PostgreSQL на in-memory заглушку в тестах без monkeypatching глобальных переменных!
 3. **Yield-зависимости:** `def get_db(): db = connect(); try: yield db; finally: db.close()` гарантирует закрытие соединения даже при ошибке в эндпоинте.
+""",
+            "worked_example_markdown": """### Мини-пример: как Depends собирает параметры и подменяется в тестах
+
+Пусть есть ручка `GET /logs` с тремя зависимостями:
+- `logs: list[dict] = Depends(get_logs_store)` (возвращает 5 записей)
+- `page: PageQuery = Depends()` (в `__init__` заданы `limit: int = Query(2, ge=1, le=20)`, `offset: int = Query(0, ge=0)`)
+- `cfg: Cfg = Depends(get_cfg)`
+
+**Трассировка запроса `GET /logs?limit=2&offset=1`:**
+1. FastAPI проверяет `app.dependency_overrides`: подмен нет → вызывает реальные `get_logs_store()` и `get_cfg()`.
+2. Для `PageQuery = Depends()` FastAPI берёт аргументы `__init__`, парсит `limit=2` (проходит `1 <= 2 <= 20`) и `offset=1` (проходит `1 >= 0`). При `?limit=0` вернётся `422`.
+3. В обработчик прилетают готовые объекты; срез `logs[1 : 1 + 2]` возвращает элементы с индексами `1` и `2`.
+4. **В тесте:** `app.dependency_overrides[get_logs_store] = lambda: [{"id": 99}]` подменяет источник данных **без переписывания кода роута**, и тот же запрос вернёт `total: 1`.
 """,
             "official_docs": {
                 "title": "FastAPI Docs: Dependencies & Testing Overrides",
@@ -347,7 +380,7 @@ def test_list_chats_isolated_per_app_instance():
                 "ru_explanation": "FastAPI строит граф зависимостей (DAG) на каждый запрос, кеширует результат одной зависимости в рамках одного HTTP-запроса (use_cache=True) и поддерживает app.dependency_overrides для тестов.",
             },
             "notebook_prompt": {
-                "note_number": "M4-02",
+                "note_number": "M6-02",
                 "title": "Граф Depends и dependency_overrides",
                 "what_to_draw": "Нарисуй дерево: Request -> endpoint(db=Depends(get_db), pg=Depends(PaginationParams), cfg=Depends(get_settings)) и стрелку подмены dependency_overrides в тестах.",
                 "why_it_matters": "Без Depends тестирование эндпоинтов превращается в ад с глобальными переменными и утёкшими коннектами к базе.",
@@ -390,6 +423,8 @@ def get_items_store() -> list[dict]:
 
 
 class PaginationParams:
+    # Шаг 1: Замени обычные дефолты на Query(10, ge=1, le=50) и Query(0, ge=0),
+    # чтобы FastAPI валидировал границы query-параметров и возвращал 422 при выходе за диапазон
     def __init__(self, limit: int = 10, offset: int = 0) -> None:
         self.limit = limit
         self.offset = offset
@@ -397,7 +432,7 @@ class PaginationParams:
 
 def create_app() -> FastAPI:
     app = FastAPI()
-    # TODO: add GET /items using Depends(get_items_store), Depends(), Depends(get_settings)
+    # Шаг 2: Зарегистрируй @app.get("/items") с тремя Depends(...) и верни срез items[offset : offset + limit]
     return app
 """,
             "reference_solution": r"""from __future__ import annotations
@@ -519,12 +554,13 @@ def test_dependency_overrides():
             ],
         },
         {
-            "id": "m4-l3-bearer-auth",
+            "id": "m6-l3-bearer-auth",
             "order": 3,
             "title": "Bearer Auth (HMAC/JWT) и разделение 401 vs 403",
             "lesson_type": "python",
             "xp": 140,
             "estimated_minutes": 18,
+            "difficulty": "intermediate",
             "theory_markdown": """### Аутентификация (401) vs Авторизация (403)
 
 В FastAPI защиту маршрутов строят на цепочке зависимостей с **`HTTPBearer(auto_error=False)`**:
@@ -537,6 +573,23 @@ def test_dependency_overrides():
 3. Токен имеет вид `f"{payload_b64}.{sig}"`.
 4. Проверка подписи ОБЯЗАТЕЛЬНО выполняется через **`hmac.compare_digest`**, чтобы исключить **timing-атаку**!
 """,
+            "worked_example_markdown": """### Мини-пример: создание, проверка подписи и ветвление 401 / 403
+
+Предположим, `now_fn()` возвращает `1000.0`, `secret = "k1"`, `ttl_seconds = 60`:
+
+1. **`create_token("u42", "user", "k1", 60, now_fn)`:**
+   - Собирает `payload = {"sub": "u42", "role": "user", "exp": 1060}`.
+   - Кодирует JSON в base64url: `payload_b64 = "eyJzdWIiOiJ1NDIiLCJyb2xlIjoidXNlciIsImV4cCI6MTA2MH0"`.
+   - Считает `sig = hmac.new(b"k1", payload_b64.encode(), hashlib.sha256).hexdigest()`.
+   - Возвращает строку `"eyJzdWIiOiJ1NDIiLCJyb2xlIjoidXNlciIsImV4cCI6MTA2MH0.<64_hex>"`.
+2. **`verify_token(token, "k1", now_fn)`:**
+   - Делит строку по `"."` на `payload_b64` и `sig`, заново вычисляет `expected_sig`.
+   - Сверяет `hmac.compare_digest(sig, expected_sig)` → при изменении даже 1 символа в `payload_b64` подписи не совпадут → `ValueError`.
+   - Проверяет `claims["exp"] >= now_fn()`: при `1060 >= 1000` ок, при `now_fn() = 1061.0` → `ValueError("Token expired")`.
+3. **Зависимости FastAPI:**
+   - Запрос без токена или с просроченным токеном: `get_current_user` ловит `None` / `ValueError` и отдаёт **`401`** с `headers={"WWW-Authenticate": "Bearer"}`.
+   - Валидный токен `role="user"` на `/admin/metrics`: `get_current_user` пропускает, но `require_admin` видит `"user" != "admin"` и отдаёт **`403`**.
+""",
             "official_docs": {
                 "title": "FastAPI Docs: Security — HTTPBearer",
                 "url": "https://fastapi.tiangolo.com/reference/security/#fastapi.security.HTTPBearer",
@@ -544,7 +597,7 @@ def test_dependency_overrides():
                 "ru_explanation": "auto_error=False позволяет самому контролировать ответ 401 с заголовком WWW-Authenticate: Bearer вместо дефолтного 403, который в некоторых версиях FastAPI возвращал HTTPBearer.",
             },
             "notebook_prompt": {
-                "note_number": "M4-03",
+                "note_number": "M6-03",
                 "title": "401 Unauthorized vs 403 Forbidden + Timing-Safe Compare",
                 "what_to_draw": "Нарисуй два ветвления после HTTPBearer: нет/битый/просроченный токен -> 401; валидный токен, но role != admin -> 403; role == admin -> 200.",
                 "why_it_matters": "Путать 401 и 403 — частая ошибка в REST API, из-за которой фронтенд не понимает, нужно ли ему обновить токен (refresh) или показать экран «Нет доступа».",
@@ -590,6 +643,8 @@ def create_token(
     ttl_seconds: int = 3600,
     now_fn: Callable[[], float] = time.time,
 ) -> str:
+    # Шаг 1: Сформируй payload {"sub": sub, "role": role, "exp": int(now_fn()) + ttl_seconds}
+    # Шаг 2: Закодируй JSON в urlsafe_b64encode, подпиши HMAC-SHA256 и верни f"{payload_b64}.{sig_hex}"
     raise NotImplementedError
 
 
@@ -598,6 +653,8 @@ def verify_token(
     secret: str,
     now_fn: Callable[[], float] = time.time,
 ) -> dict:
+    # Шаг 1: Проверь наличие "." и сравни подпись через hmac.compare_digest(...)
+    # Шаг 2: Декодируй payload из base64url + JSON и проверь float(claims.get("exp", -1)) >= now_fn()
     raise NotImplementedError
 
 
@@ -606,7 +663,8 @@ def create_app(
     now_fn: Callable[[], float] = time.time,
 ) -> FastAPI:
     app = FastAPI()
-    # TODO: wire HTTPBearer(auto_error=False), /me and /admin/metrics
+    # Шаг 3: Создай bearer = HTTPBearer(auto_error=False), зависимости get_current_user (401) и require_admin (403)
+    # Шаг 4: Добавь маршруты GET /me и GET /admin/metrics
     return app
 """,
             "reference_solution": r"""from __future__ import annotations
@@ -783,12 +841,13 @@ def test_tampered_payload_fails_verify():
             ],
         },
         {
-            "id": "m4-l4-sse-streaming",
+            "id": "m6-l4-sse-streaming",
             "order": 4,
             "title": "Server-Sent Events (SSE) для стриминга токенов LLM",
             "lesson_type": "python",
             "xp": 140,
             "estimated_minutes": 18,
+            "difficulty": "intermediate",
             "theory_markdown": """### Почему LLM-стриминг использует SSE, а не WebSockets
 
 Для одностороннего потока токенов от сервера к клиенту (как в ChatGPT/Gemini) стандарт индустрии — **Server-Sent Events (SSE)** поверх обычного HTTP:
@@ -798,6 +857,29 @@ def test_tampered_payload_fails_verify():
 - Финал потока сигнализируется маркером `data: [DONE]\n\n`.
 - Для продакшна за Nginx/Cloudflare обязательно ставят заголовки `Cache-Control: no-cache` и `X-Accel-Buffering: no`, чтобы прокси не буферизовал чанки до конца генерации.
 """,
+            "worked_example_markdown": """### Мини-пример: превращаем поток токенов в фреймы SSE
+
+Пусть `token_streamer("hi")` асинхронно выдаёт два токена: `"Привет"` и `"!"`.
+
+**Шаг 1 (`format_sse_events`):** оборачивает каждый элемент в SSE-фрейм с `ensure_ascii=False` (чтобы кириллица осталась читаемой, а не `\\u041f...`):
+- итерация `index = 0`, `tok = "Привет"` → `yield 'data: {"index": 0, "token": "Привет"}\\n\\n'`
+- итерация `index = 1`, `tok = "!"` → `yield 'data: {"index": 1, "token": "!"}\\n\\n'`
+- цикл завершился → `yield 'data: [DONE]\\n\\n'`
+
+**Шаг 2 (`POST /stream`):**
+Оборачивает генератор в `StreamingResponse(..., media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})`.
+
+**Что реально летит по сети к браузеру (по одному фрейму сразу после `yield`):**
+```text
+data: {"index": 0, "token": "Привет"}
+
+data: {"index": 1, "token": "!"}
+
+data: [DONE]
+
+```
+> **Почему именно `\\n\\n`:** по спецификации EventSource/SSE один `\\n` — перенос внутри одного события, а пустая строка (`\\n\\n`) сообщает клиенту «событие полностью доставлено, отдавай его в UI».
+""",
             "official_docs": {
                 "title": "FastAPI Docs: Custom Response - StreamingResponse",
                 "url": "https://fastapi.tiangolo.com/advanced/custom-response/#streamingresponse",
@@ -805,7 +887,7 @@ def test_tampered_payload_fails_verify():
                 "ru_explanation": "StreamingResponse принимает async generator (или sync generator) и отправляет чанки по сети сразу после каждого yield, не дожидаясь полного ответа LLM.",
             },
             "notebook_prompt": {
-                "note_number": "M4-04",
+                "note_number": "M6-04",
                 "title": "Формат фрейма SSE (data: ...\\n\\n)",
                 "what_to_draw": "Нарисуй HTTP response body с тремя чанками: `data: {\"index\":0,\"token\":\"Hi\"}\\n\\n` ... `data: [DONE]\\n\\n` и заголовки `Content-Type: text/event-stream` + `X-Accel-Buffering: no`.",
                 "why_it_matters": "Если забыть двойной \\n\\n или X-Accel-Buffering: no, фронтенд получит весь ответ одним куском через 10 секунд вместо плавной печати токенов.",
@@ -843,6 +925,9 @@ class StreamRequest(BaseModel):
 
 
 async def format_sse_events(tokens: AsyncIterator[str]) -> AsyncIterator[str]:
+    # Шаг 1: Пройдись по tokens через async for с индексом начиная с 0
+    # Шаг 2: Для каждого токена yield f"data: {json.dumps({'index': i, 'token': tok}, ensure_ascii=False)}\\n\\n"
+    # Шаг 3: В конце yield "data: [DONE]\\n\\n"
     raise NotImplementedError
     yield ""
 
@@ -851,7 +936,7 @@ def create_app(
     token_streamer: Callable[[str], AsyncIterator[str]] | None = None,
 ) -> FastAPI:
     app = FastAPI()
-    # TODO: add POST /stream returning StreamingResponse
+    # Шаг 4: Реализуй дефолтный streamer (по словам prompt.split()) и POST /stream со StreamingResponse
     return app
 """,
             "reference_solution": r"""from __future__ import annotations
@@ -975,12 +1060,13 @@ def test_unicode_tokens_preserved():
             ],
         },
         {
-            "id": "m4-l5-middleware-errors",
+            "id": "m6-l5-middleware-errors",
             "order": 5,
             "title": "HTTP Middleware (Request-ID, Timing) и единый формат ошибок",
             "lesson_type": "python",
             "xp": 150,
             "estimated_minutes": 20,
+            "difficulty": "intermediate",
             "theory_markdown": """### Observability & Unified Error Contracts
 
 В продакшне каждый HTTP-запрос должен быть прослеживаемым (**tracing**) и возвращать предсказуемый формат ошибок:
@@ -991,6 +1077,22 @@ def test_unicode_tokens_preserved():
 2. **Единый Error Envelope**:
    Вместо разных форматов от 422, 404 и бизнес-ошибок регистрируют `@app.exception_handler(DomainError)` и `@app.exception_handler(RequestValidationError)`, возвращая единый JSON `{"error": {"code": ..., "message": ..., "request_id": ...}}` — и даже на ошибке Middleware проставит заголовки!
 """,
+            "worked_example_markdown": """### Мини-пример: сквозной Request-ID через Middleware и Exception Handler
+
+Отследим запрос `GET /quota-check/5000` с заголовком `X-Request-ID: req-42`:
+
+1. **Вход в `@app.middleware("http")`:**
+   - Заголовок `X-Request-ID` найден → `req_id = "req-42"` (если бы его не было, сгенерировался бы `uuid.uuid4().hex`).
+   - Записывается `request.state.request_id = "req-42"` и засекается `start = time.perf_counter()`.
+   - Вызывается `response = await call_next(request)`.
+2. **Внутри роута `/quota-check/5000`:** `5000 > 1000` → срабатывает `raise DomainError("QUOTA_EXCEEDED", "Token limit exceeded", status_code=429)`.
+3. **Срабатывает `@app.exception_handler(DomainError)`:**
+   - Читает `getattr(request.state, "request_id", None)` → получает `"req-42"`.
+   - Формирует `JSONResponse(status_code=429, content={"error": {"code": "QUOTA_EXCEEDED", "message": "Token limit exceeded", "request_id": "req-42"}})`.
+4. **Выход из Middleware:**
+   - `call_next` возвращает именно этот `JSONResponse` (FastAPI не «пробрасывает» исключение мимо middleware!).
+   - Middleware дописывает заголовки `X-Request-ID: req-42` и `X-Process-Time-Ms: "0.45"` → клиент получает и единое JSON-тело, и трассировочные заголовки.
+""",
             "official_docs": {
                 "title": "FastAPI Docs: Middleware & Handling Errors",
                 "url": "https://fastapi.tiangolo.com/tutorial/middleware/",
@@ -998,7 +1100,7 @@ def test_unicode_tokens_preserved():
                 "ru_explanation": "HTTP middleware оборачивает каждый запрос: код до await call_next(request) выполняется на входе, код после — на выходе при формировании response.",
             },
             "notebook_prompt": {
-                "note_number": "M4-05",
+                "note_number": "M6-05",
                 "title": "Middleware + request.state + Exception Handler",
                 "what_to_draw": "Нарисуй луковицу (onion model): Middleware (ставит request.state.request_id) -> Router -> DomainError -> ExceptionHandler (читает request.state.request_id) -> Middleware (добавляет X-Process-Time-Ms).",
                 "why_it_matters": "Позволяет клиенту прислать один Request-ID из UI ошибки и за 2 секунды найти полный стек логов в системе мониторинга.",
@@ -1051,7 +1153,9 @@ class EchoRequest(BaseModel):
 
 def create_app() -> FastAPI:
     app = FastAPI()
-    # TODO: add middleware, exception handlers, /ping, /quota-check/{tokens}, /echo
+    # Шаг 1: Добавь @app.middleware("http") — сохрани request.state.request_id, замерь perf_counter() и проставь заголовки
+    # Шаг 2: Добавь @app.exception_handler(DomainError) и @app.exception_handler(RequestValidationError)
+    # Шаг 3: Зарегистрируй GET /ping, GET /quota-check/{tokens} и POST /echo
     return app
 """,
             "reference_solution": r"""from __future__ import annotations

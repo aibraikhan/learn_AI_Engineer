@@ -11,13 +11,15 @@ from .. import db
 
 RANKS: list[tuple[str, str, int]] = [
     ("L0", "Python Apprentice", 0),
-    ("L1", "Core Python Developer", 400),
-    ("L2", "Async Systems Engineer", 950),
-    ("L3", "SQL & Data Engineer", 1600),
-    ("L4", "FastAPI Backend Engineer", 2300),
-    ("L5", "Docker & Production Backend", 3100),
-    ("L6", "LLM Systems Engineer", 4000),
-    ("L7", "AI Engineer 2027", 5000),
+    ("L1", "Python Foundations I", 400),
+    ("L2", "Python Foundations II", 950),
+    ("L3", "Core Python Developer", 1600),
+    ("L4", "Async Systems Engineer", 2250),
+    ("L5", "SQL & Data Engineer", 2950),
+    ("L6", "FastAPI Backend Engineer", 3700),
+    ("L7", "Docker & Production Backend", 4500),
+    ("L8", "LLM & RAG Systems Engineer", 5400),
+    ("L9", "AI Engineer 2027", 6600),
 ]
 
 ACHIEVEMENT_DEFS: list[tuple[str, str, str]] = [
@@ -26,8 +28,9 @@ ACHIEVEMENT_DEFS: list[tuple[str, str, str]] = [
     ("notebook_keeper", "Бумажный Архитектор", "Занести 5 конспектов в бумажную тетрадь"),
     ("boss_slayer", "Убийца Босса", "Пройти первый Boss Stage проекта NexusAI"),
     ("streak_3", "Серия 3 дня", "Учиться 3 дня подряд"),
-    ("sql_master", "SQL & Data Мастер", "Завершить все уроки модуля M3"),
-    ("ai_engineer_2027", "AI Engineer 2027", "Достичь финального ранга L7"),
+    ("foundations_graduate", "Фундамент заложен", "Завершить все уроки вводных модулей M1 и M2"),
+    ("sql_master", "SQL & Data Мастер", "Завершить все уроки SQL-модуля M5"),
+    ("ai_engineer_2027", "AI Engineer 2027", "Достичь финального ранга L9"),
 ]
 
 FSRS_INTERVALS = [1, 3, 7, 21]
@@ -207,21 +210,48 @@ def apply_fsrs_rating(
 def evaluate_and_unlock_achievements(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Unlock any newly satisfied achievements and return them."""
     modules = get_all_modules()
+    active_lesson_ids = {l.id for m in modules for l in m.lessons}
+    active_boss_ids = {m.boss.id for m in modules}
+
     progress_map = db.get_all_lesson_progress(conn)
     notebook_map = db.get_all_notebook_entries(conn)
     boss_map = db.get_boss_progress_map(conn)
     profile_row = db.get_profile_row(conn)
 
-    completed_lessons = sum(1 for p in progress_map.values() if p["status"] == "completed")
-    notebooks_logged = sum(1 for n in notebook_map.values() if n["completed"])
-    bosses_completed = sum(1 for done in boss_map.values() if done)
+    completed_lessons = sum(
+        1
+        for lid, p in progress_map.items()
+        if lid in active_lesson_ids and p["status"] == "completed"
+    )
+    notebooks_logged = sum(
+        1
+        for lid, n in notebook_map.items()
+        if lid in active_lesson_ids and n["completed"]
+    )
+    bosses_completed = sum(
+        1
+        for bid, done in boss_map.items()
+        if bid in active_boss_ids and done
+    )
     pure_brain_count = int(profile_row["pure_brain_count"])
     streak_days = int(profile_row["streak_days"])
     rank_info = compute_rank(int(profile_row["xp"]))
 
-    m3_mod = next((m for m in modules if m.code == "M3"), None)
-    m3_all_done = bool(m3_mod) and all(
-        progress_map.get(l.id, {}).get("status") == "completed" for l in m3_mod.lessons
+    m1_mod = next((m for m in modules if m.code == "M1" or m.id == "m1-python-functions-lists"), None)
+    m2_mod = next((m for m in modules if m.code == "M2" or m.id == "m2-python-dicts-files-oop"), None)
+    foundations_done = (
+        bool(m1_mod)
+        and bool(m2_mod)
+        and all(progress_map.get(l.id, {}).get("status") == "completed" for l in m1_mod.lessons)
+        and all(progress_map.get(l.id, {}).get("status") == "completed" for l in m2_mod.lessons)
+    )
+
+    sql_mod = next(
+        (m for m in modules if m.id == "m5-sql-postgres" or any(l.lesson_type == "sql" for l in m.lessons)),
+        None,
+    )
+    sql_all_done = bool(sql_mod) and all(
+        progress_map.get(l.id, {}).get("status") == "completed" for l in sql_mod.lessons
     )
 
     conditions = {
@@ -230,8 +260,9 @@ def evaluate_and_unlock_achievements(conn: sqlite3.Connection) -> list[dict[str,
         "notebook_keeper": notebooks_logged >= 5,
         "boss_slayer": bosses_completed >= 1,
         "streak_3": streak_days >= 3,
-        "sql_master": m3_all_done,
-        "ai_engineer_2027": rank_info["rank_code"] == "L7",
+        "foundations_graduate": foundations_done,
+        "sql_master": sql_all_done,
+        "ai_engineer_2027": rank_info["rank_code"] == RANKS[-1][0],
     }
 
     existing = {
@@ -261,6 +292,9 @@ def evaluate_and_unlock_achievements(conn: sqlite3.Connection) -> list[dict[str,
 
 def build_profile_payload(conn: sqlite3.Connection) -> dict[str, Any]:
     modules = get_all_modules()
+    active_lesson_ids = {l.id for m in modules for l in m.lessons}
+    active_boss_ids = {m.boss.id for m in modules}
+
     total_lessons = sum(len(m.lessons) for m in modules)
     total_bosses = len(modules)
     total_notebooks = total_lessons
@@ -271,9 +305,21 @@ def build_profile_payload(conn: sqlite3.Connection) -> dict[str, Any]:
     boss_map = db.get_boss_progress_map(conn)
     ai_settings = db.get_ai_settings_row(conn)
 
-    lessons_completed = sum(1 for p in progress_map.values() if p["status"] == "completed")
-    bosses_completed = sum(1 for done in boss_map.values() if done)
-    notebooks_logged = sum(1 for n in notebook_map.values() if n["completed"])
+    lessons_completed = sum(
+        1
+        for lid, p in progress_map.items()
+        if lid in active_lesson_ids and p["status"] == "completed"
+    )
+    bosses_completed = sum(
+        1
+        for bid, done in boss_map.items()
+        if bid in active_boss_ids and done
+    )
+    notebooks_logged = sum(
+        1
+        for lid, n in notebook_map.items()
+        if lid in active_lesson_ids and n["completed"]
+    )
 
     xp = int(profile_row["xp"])
     rank = compute_rank(xp)

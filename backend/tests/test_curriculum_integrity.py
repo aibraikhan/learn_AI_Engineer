@@ -26,9 +26,15 @@ def test_at_least_one_module_loaded():
 
 def test_curriculum_lessons_starter_fails_and_reference_passes():
     modules = get_all_modules()
+    seen_lesson_ids: set[str] = set()
     for mod in modules:
-        assert len(mod.lessons) == 5, f"Module {mod.code} must have 5 lessons"
+        assert len(mod.lessons) >= 5, f"Module {mod.code} must have at least 5 lessons"
         for lesson in mod.lessons:
+            assert lesson.id not in seen_lesson_ids, f"Duplicate lesson ID: {lesson.id}"
+            seen_lesson_ids.add(lesson.id)
+            assert lesson.worked_example_markdown.strip(), (
+                f"Lesson {lesson.id} must have non-empty worked_example_markdown"
+            )
             hint_levels = sorted(h.level for h in lesson.hints)
             assert hint_levels == [1, 2, 3], f"{lesson.id} must have hint levels [1, 2, 3]"
 
