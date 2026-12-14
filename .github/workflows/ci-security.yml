@@ -17,8 +17,10 @@ jobs:
       - name: Install backend dependencies
         run: |
           python -m venv backend/.venv
-          backend/.venv/bin/pip install --no-cache-dir -r backend/requirements.txt
-      - name: Run API, curriculum, OWASP & Chain-of-Custody tests
+          backend/.venv/bin/pip install --no-cache-dir --default-timeout=120 --retries=5 -r backend/requirements.txt
+      - name: Run API, curriculum, OWASP & Chain-of-Custody tests (strict sandbox)
+        env:
+          FORGE_SANDBOX_STRICT: "1"
         run: backend/.venv/bin/pytest backend/tests -v
 
   frontend-build-and-audit:
@@ -30,10 +32,11 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install and build frontend without source maps
+      - name: Typecheck and build frontend without source maps
         run: |
           cd frontend
           npm ci
+          npx tsc --noEmit
           npm run build
           if find dist -name "*.map" | grep -q .; then
             echo "ERROR: Source maps detected in production build!"

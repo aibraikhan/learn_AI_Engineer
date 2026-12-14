@@ -212,6 +212,7 @@ export function App() {
         <BossArenaModal
           module={bossModal.module}
           boss={bossModal.boss}
+          resolvedScheme={resolvedScheme}
           onClose={() => setBossModal(null)}
           onVerified={() => refreshData(true)}
         />

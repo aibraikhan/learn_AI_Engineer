@@ -1,12 +1,13 @@
-"""Module 3: Core Python, Memory Model, Decorators, Pydantic v2 & Context Managers."""
+"""Module 5: Core Python, OOP (ABC/Protocol), Decorators, Pydantic v2 & Context Managers."""
 
 MODULE: dict = {
-    "id": "m3-python-core",
-    "order": 3,
-    "code": "M3",
-    "title": "Core Python & Pydantic v2",
-    "subtitle": "Ссылки, иммутабельность, контракт хэширования, генераторы, замыкания, Pydantic v2 и контекстные менеджеры — фундамент надёжного бэкенда.",
-    "grade_unlocked": "L3: Core Python Developer",
+    "id": "m5-python-core",
+    "order": 5,
+    "code": "M5",
+    "tier": "strong_junior",
+    "title": "Core Python, ООП (ABC/Protocol) и Pydantic v2",
+    "subtitle": "Ссылки, иммутабельность, контракт хэширования, генераторы, замыкания, Pydantic v2, контекстные менеджеры и ООП (ABC / Protocol) — фундамент надёжного бэкенда.",
+    "grade_unlocked": "L3: Strong Junior: Core & Async",
     "skills": [
         "Immutability, @property & __eq__",
         "Hashing Contract & Safe Defaults",
@@ -14,17 +15,18 @@ MODULE: dict = {
         "Closures & Retry Decorators",
         "Pydantic v2 Validation",
         "Context Managers",
+        "OOP: super(), ABC & typing.Protocol",
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m3",
+        "id": "boss-m5",
         "title": "NexusAI Stage 1: Chunk Parser, Pydantic Schemas & Retry Wrapper",
         "workspace_dir": "student_workspace/nexus_ai/stage_1_core",
         "xp_reward": 300,
         "deliverables": ["schemas.py", "parser.py", "retry.py"],
         "description_markdown": (
             "### Миссия Stage 1 — Ядро инжестии NexusAI\n\n"
-            "Ты строишь первый этап реального пайплайна **NexusAI** (модуль M3): модуль надёжного разбиения документов "
+            "Ты строишь первый этап реального пайплайна **NexusAI** (модуль M5): модуль надёжного разбиения документов "
             "на чанки, строгой валидации через **Pydantic v2** и отказоустойчивого выполнения операций.\n\n"
             "#### Что нужно реализовать в `student_workspace/nexus_ai/stage_1_core/`:\n"
             "1. **`schemas.py`**:\n"
@@ -171,7 +173,7 @@ def test_timed_ingestion_records_on_success_and_error():
     },
     "lessons": [
         {
-            "id": "m3-l1-immutability-property-eq",
+            "id": "m5-l1-immutability-property-eq",
             "order": 1,
             "title": "Ссылки vs Копии, @property и равенство объектов (__eq__)",
             "lesson_type": "python",
@@ -227,7 +229,7 @@ def test_timed_ingestion_records_on_success_and_error():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M3-01",
+                "note_number": "M5-01",
                 "title": "References vs Copies, @property & __eq__",
                 "what_to_draw": (
                     "Нарисуй две схемы: (1) две переменные `a` и `b`, указывающие на один список в памяти vs `list(a)` на новый список; "
@@ -371,7 +373,7 @@ def test_clone_with_tag_idempotent_and_empty():
             ],
         },
         {
-            "id": "m3-l2-hashing-safe-defaults",
+            "id": "m5-l2-hashing-safe-defaults",
             "order": 2,
             "title": "Контракт хэширования (__hash__) и ловушка Mutable Default",
             "lesson_type": "python",
@@ -416,7 +418,7 @@ def test_clone_with_tag_idempotent_and_empty():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M3-02",
+                "note_number": "M5-02",
                 "title": "Hash Buckets, __hash__ & Mutable Default Trap",
                 "what_to_draw": (
                     "Нарисуй хэш-таблицу `dict`, куда `ChunkKey` попадает по `hash((doc_id, chunk_index))`, и схему вызова функции с `tags=[]` (один общий список в `__defaults__`) vs `tags=None` (новый список при каждом вызове)."
@@ -593,7 +595,7 @@ def test_append_tag_idempotent_and_safe_defaults():
             ],
         },
         {
-            "id": "m3-l3-generators-streaming",
+            "id": "m5-l3-generators-streaming",
             "order": 3,
             "title": "Генераторы (yield) и ленивый стриминг документов",
             "lesson_type": "python",
@@ -639,7 +641,7 @@ def test_append_tag_idempotent_and_safe_defaults():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M3-03",
+                "note_number": "M5-03",
                 "title": "List vs Generator Pipeline (O(N) vs O(1) RAM)",
                 "what_to_draw": (
                     "Нарисуй конвейер из двух коробок: `[raw_text] -> iter_nonempty_lines -> batch_stream -> consumer`, "
@@ -785,7 +787,7 @@ def test_batch_stream_eager_validation():
             ],
         },
         {
-            "id": "m3-l4-closures-retry-decorator",
+            "id": "m5-l4-closures-retry-decorator",
             "order": 4,
             "title": "Замыкания и кастомный @retry с Exponential Backoff",
             "lesson_type": "python",
@@ -827,7 +829,7 @@ def test_batch_stream_eager_validation():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M3-04",
+                "note_number": "M5-04",
                 "title": "3-Layer Decorator & Exponential Backoff Timeline",
                 "what_to_draw": (
                     "Нарисуй 3 вложенные рамки (`retry` -> `decorator` -> `wrapper`) с указанием свободных переменных в closure, "
@@ -985,7 +987,7 @@ def test_retry_validates_arguments():
             ],
         },
         {
-            "id": "m3-l5-pydantic-v2",
+            "id": "m5-l5-pydantic-v2",
             "order": 5,
             "title": "Pydantic v2: Field, @field_validator и @model_validator",
             "lesson_type": "python",
@@ -1026,7 +1028,7 @@ def test_retry_validates_arguments():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M3-05",
+                "note_number": "M5-05",
                 "title": "Pydantic v2 Validation Lifecycle",
                 "what_to_draw": (
                     "Нарисуй конвейер валидации: `raw dict -> field_validator(before) -> Type Coercion + Field constraints "
@@ -1217,7 +1219,7 @@ def test_parse_chunks_splits_valid_and_errors():
             ],
         },
         {
-            "id": "m3-l6-context-managers",
+            "id": "m5-l6-context-managers",
             "order": 6,
             "title": "Контекстные менеджеры (__enter__/__exit__ и @contextmanager)",
             "lesson_type": "python",
@@ -1266,7 +1268,7 @@ def test_parse_chunks_splits_valid_and_errors():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M3-06",
+                "note_number": "M5-06",
                 "title": "Context Manager Control Flow (Normal vs Exception)",
                 "what_to_draw": (
                     "Нарисуй 2 ветки выхода из `with` блока: обычная (`__enter__ -> body -> __exit__(None, None, None)`) "
@@ -1433,6 +1435,304 @@ def test_timed_stage_records_elapsed_on_exception():
                     "penalty_pct": 50,
                     "title": "Точная реализация timed_stage",
                     "content": "`start = clock_fn()`, затем `try: yield stage_name`, затем `finally: metrics[stage_name] = clock_fn() - start`.",
+                },
+            ],
+        },
+        {
+            "id": "m5-l7-oop-abc-protocol",
+            "order": 7,
+            "title": "ООП в продакшене: super(), ABC (@abstractmethod) и typing.Protocol",
+            "lesson_type": "python",
+            "xp": 135,
+            "estimated_minutes": 18,
+            "difficulty": "intermediate",
+            "theory_markdown": (
+                "### Номинальное наследование (`abc.ABC`) vs Структурная типизация (`typing.Protocol`)\n\n"
+                "В коммерческом Python-бэкенде компоненты пайплайна (парсеры чанков, клиенты эмбеддингов, реранкеры) "
+                "проектируют через чёткие контракты, чтобы бизнес-логика не зависела от конкретного вендора:\n\n"
+                "1. **`abc.ABC` + `@abstractmethod` + `super()` (Номинальное наследование и Template Method)**:\n"
+                "   - Используй, когда у семейства классов есть **общее состояние и общая логика** (например, валидация `source` и счётчик `processed_count` в базовом `BaseChunkProcessor.process()`), "
+                "а отличается только конкретный шаг `transform(text)`.\n"
+                "   - Python запретит создать экземпляр `BaseChunkProcessor` или наследника, забывшего реализовать `@abstractmethod`, выбросив `TypeError` сразу при инициализации.\n"
+                "   - Вызов `super().__init__(source)` делегирует инициализацию базовых полей родителю по цепочке MRO (Method Resolution Order).\n\n"
+                "2. **`typing.Protocol` + `@runtime_checkable` (Структурная типизация / Static Duck Typing)**:\n"
+                "   - Используй на границах сервисов, когда нужно принимать **любой объект с нужным методом** (например, `OpenAIEmbedder`, `LocalGGUFEmbedder` или тестовый стаб `FakeEmbedder`) **без принудительного наследования** от общего базового класса.\n"
+                "   - Декоратор `@runtime_checkable` позволяет проверять соответствие протоколу в рантайме через `isinstance(obj, EmbedderProtocol)`."
+            ),
+            "worked_example_markdown": (
+                "### Шаг за шагом: `ABC` + `super()` для общей логики и `Protocol` для слабой связности\n\n"
+                "**1. Как работает связка `BaseChunkProcessor(ABC)` + `super()`:**\n"
+                "```python\n"
+                "class BaseFormatter(ABC):\n"
+                "    def __init__(self, prefix: str) -> None:\n"
+                "        self.prefix = prefix.strip()\n"
+                "        self.calls = 0\n\n"
+                "    @abstractmethod\n"
+                "    def format_body(self, text: str) -> str: ...\n\n"
+                "    def run(self, text: str) -> str:\n"
+                "        self.calls += 1\n"
+                "        return f\"{self.prefix}:{self.format_body(text)}\"\n"
+                "```\n"
+                "- Попытка вызвать `BaseFormatter(\"doc\")` → `TypeError: Can't instantiate abstract class`.\n"
+                "- В наследнике `UpperFormatter(BaseFormatter)` вызываем `super().__init__(prefix)` и реализуем `format_body` → `run(\"hi\")` увеличивает `self.calls` до `1` и возвращает `\"doc:HI\"`.\n\n"
+                "**2. Как `@runtime_checkable Protocol` принимает чужой класс без наследования:**\n"
+                "```python\n"
+                "@runtime_checkable\n"
+                "class TokenizerProtocol(Protocol):\n"
+                "    def count(self, text: str) -> int: ...\n\n"
+                "class WordSpaceCounter:  # НЕ наследуется от TokenizerProtocol!\n"
+                "    def count(self, text: str) -> int:\n"
+                "        return len(text.split())\n"
+                "```\n"
+                "- `isinstance(WordSpaceCounter(), TokenizerProtocol)` → **`True`** (метод `count` присутствует!).\n"
+                "- `isinstance(object(), TokenizerProtocol)` → **`False`** (метода `count` нет → можно выбросить понятный `TypeError`).\n\n"
+                "> **Частая ошибка:** забыть вызвать `super().__init__(...)` в `__init__` подкласса (тогда поля родителя `self.source` и `self.processed_count` вообще не создадутся и упадут с `AttributeError`) или забыть `@runtime_checkable` перед `Protocol` (тогда `isinstance` выбросит `TypeError`!)."
+            ),
+            "official_docs": {
+                "title": "Python Docs — abc.ABC & typing.Protocol (PEP 544)",
+                "url": "https://docs.python.org/3/library/typing.html#typing.Protocol",
+                "signature": "class Base(ABC): @abstractmethod ...  |  @runtime_checkable class P(Protocol): ...",
+                "ru_explanation": (
+                    "`abc.ABC` задаёт номинальный контракт с общим кодом через наследование, а `typing.Protocol` (PEP 544) — структурный контракт по наличию методов (duck typing) без общей иерархии классов."
+                ),
+            },
+            "notebook_prompt": {
+                "note_number": "M5-07",
+                "title": "Nominal ABC + super() vs Structural typing.Protocol",
+                "what_to_draw": (
+                    "Нарисуй слева дерево наследования `BaseChunkProcessor(ABC) <-- NormalizeChunkProcessor` (стрелка `super().__init__` + шаблонный метод `process -> transform`), "
+                    "а справа `EmbedderProtocol` со штриховой стрелкой `matches shape: .embed(text)` к независимому классу `HashEmbedder` без наследования."
+                ),
+                "why_it_matters": (
+                    "На собеседованиях Strong Junior и Middle постоянно спрашивают, когда выбрать `ABC`, а когда `Protocol`, и как тестировать внешние LLM/Embedding клиенты без жёсткой связности."
+                ),
+            },
+            "interview_trap": {
+                "question": "В чём разница между `abc.ABC` и `typing.Protocol`, и какое ограничение есть у `@runtime_checkable` при вызове `isinstance()`?",
+                "ideal_answer": (
+                    "`ABC` требует явного наследования (номинальная типизация) и удобен для переиспользования общего кода/состояния через `super()`. "
+                    "`Protocol` проверяет структуру объекта (наличие методов/атрибутов) без наследования. "
+                    "В рантайме `@runtime_checkable` с `isinstance()` проверяет только **наличие** атрибутов/методов по имени, но НЕ валидирует типы их аргументов и возвращаемого значения (сигнатуры проверяет статический тайпчекер `mypy`/`pyright`)."
+                ),
+            },
+            "task_markdown": (
+                "### Задание\n\n"
+                "Реализуй в `solution.py` архитектуру обработки и векторизации чанков на базе `ABC`, `super()` и `Protocol`:\n\n"
+                "1. **`class BaseChunkProcessor(ABC)`**:\n"
+                "   - `__init__(self, source: str) -> None`: очищает `cleaned = source.strip()`; если строка пуста — выбрасывает `ValueError(\"source must not be empty\")`; сохраняет `self.source: str = cleaned` и `self.processed_count: int = 0`.\n"
+                "   - `@abstractmethod def transform(self, text: str) -> str`: абстрактный метод очистки текста.\n"
+                "   - `def process(self, text: str) -> dict[str, Any]`: увеличивает `self.processed_count += 1`, вызывает `cleaned_text = self.transform(text)` и возвращает `{\"source\": self.source, \"seq\": self.processed_count, \"text\": cleaned_text}`.\n\n"
+                "2. **`class NormalizeChunkProcessor(BaseChunkProcessor)`**:\n"
+                "   - `__init__(self, source: str, *, lowercase: bool = True) -> None`: вызывает `super().__init__(source)` и сохраняет `self.lowercase = lowercase`.\n"
+                "   - `def transform(self, text: str) -> str`: схлопывает любые пробельные последовательности в одиночные пробелы (`\" \".join(text.split())`), и если `self.lowercase` равно `True` — переводит строку в нижний регистр (`.lower()`).\n\n"
+                "3. **`@runtime_checkable class EmbedderProtocol(Protocol)`**:\n"
+                "   - Описывает структурный интерфейс с методом `def embed(self, text: str) -> list[float]: ...`.\n\n"
+                "4. **`def run_embed_pipeline(processor: BaseChunkProcessor, embedder: EmbedderProtocol, texts: list[str]) -> list[dict[str, Any]]`**:\n"
+                "   - Проверяет `isinstance(processor, BaseChunkProcessor)` и `isinstance(embedder, EmbedderProtocol)` — если любой из объектов не соответствует своему контракту, выбрасывает `TypeError`.\n"
+                "   - Для каждого элемента `raw` в `texts` вызывает `item = processor.process(raw)` и `vector = embedder.embed(item[\"text\"])`, возвращая список словарей вида:\n"
+                "     `{\"source\": item[\"source\"], \"seq\": item[\"seq\"], \"text\": item[\"text\"], \"vector\": vector}`."
+            ),
+            "starter_code": '''from abc import ABC, abstractmethod
+from typing import Any, Protocol, runtime_checkable
+
+
+class BaseChunkProcessor(ABC):
+    def __init__(self, source: str) -> None:
+        # Шаг 1: очисти source.strip(), проверь на пустоту (ValueError) и сохрани self.source и self.processed_count = 0
+        raise NotImplementedError
+
+    # Шаг 2: объяви @abstractmethod def transform(self, text: str) -> str
+
+    def process(self, text: str) -> dict[str, Any]:
+        # Шаг 3: увеличь self.processed_count += 1, вызови self.transform(text) и верни словарь {"source", "seq", "text"}
+        raise NotImplementedError
+
+
+class NormalizeChunkProcessor(BaseChunkProcessor):
+    def __init__(self, source: str, *, lowercase: bool = True) -> None:
+        # Шаг 1: вызови super().__init__(source) и сохрани self.lowercase = lowercase
+        raise NotImplementedError
+
+    def transform(self, text: str) -> str:
+        # Шаг 2: схлопни пробелы через " ".join(text.split()) и примени .lower() при self.lowercase
+        raise NotImplementedError
+
+
+@runtime_checkable
+class EmbedderProtocol(Protocol):
+    # Шаг 1: опиши сигнатуру метода embed(self, text: str) -> list[float]
+    pass
+
+
+def run_embed_pipeline(
+    processor: BaseChunkProcessor,
+    embedder: EmbedderProtocol,
+    texts: list[str],
+) -> list[dict[str, Any]]:
+    # Шаг 1: проверь isinstance(processor, BaseChunkProcessor) и isinstance(embedder, EmbedderProtocol), иначе TypeError
+    # Шаг 2: прогони каждый текст через processor.process(raw) и embedder.embed(...), собрав итоговый список словарей
+    raise NotImplementedError
+''',
+            "reference_solution": '''from abc import ABC, abstractmethod
+from typing import Any, Protocol, runtime_checkable
+
+
+class BaseChunkProcessor(ABC):
+    def __init__(self, source: str) -> None:
+        cleaned = source.strip()
+        if not cleaned:
+            raise ValueError("source must not be empty")
+        self.source: str = cleaned
+        self.processed_count: int = 0
+
+    @abstractmethod
+    def transform(self, text: str) -> str:
+        """Transform raw chunk text."""
+
+    def process(self, text: str) -> dict[str, Any]:
+        self.processed_count += 1
+        cleaned_text = self.transform(text)
+        return {
+            "source": self.source,
+            "seq": self.processed_count,
+            "text": cleaned_text,
+        }
+
+
+class NormalizeChunkProcessor(BaseChunkProcessor):
+    def __init__(self, source: str, *, lowercase: bool = True) -> None:
+        super().__init__(source)
+        self.lowercase = lowercase
+
+    def transform(self, text: str) -> str:
+        collapsed = " ".join(text.split())
+        return collapsed.lower() if self.lowercase else collapsed
+
+
+@runtime_checkable
+class EmbedderProtocol(Protocol):
+    def embed(self, text: str) -> list[float]:
+        ...
+
+
+def run_embed_pipeline(
+    processor: BaseChunkProcessor,
+    embedder: EmbedderProtocol,
+    texts: list[str],
+) -> list[dict[str, Any]]:
+    if not isinstance(processor, BaseChunkProcessor):
+        raise TypeError("processor must inherit from BaseChunkProcessor")
+    if not isinstance(embedder, EmbedderProtocol):
+        raise TypeError("embedder must satisfy EmbedderProtocol")
+
+    results: list[dict[str, Any]] = []
+    for raw in texts:
+        item = processor.process(raw)
+        vec = embedder.embed(item["text"])
+        results.append(
+            {
+                "source": item["source"],
+                "seq": item["seq"],
+                "text": item["text"],
+                "vector": vec,
+            }
+        )
+    return results
+''',
+            "test_code": '''import pytest
+from solution import (
+    BaseChunkProcessor,
+    EmbedderProtocol,
+    NormalizeChunkProcessor,
+    run_embed_pipeline,
+)
+
+
+def test_abc_blocks_direct_and_incomplete_instantiation():
+    with pytest.raises(TypeError):
+        BaseChunkProcessor("docs.md")  # type: ignore[abstract]
+
+    class IncompleteProcessor(BaseChunkProcessor):
+        pass
+
+    with pytest.raises(TypeError):
+        IncompleteProcessor("docs.md")  # type: ignore[abstract]
+
+
+def test_normalize_processor_uses_super_and_counts():
+    with pytest.raises(ValueError):
+        NormalizeChunkProcessor("   ")
+
+    proc = NormalizeChunkProcessor("  handbook.md  ", lowercase=True)
+    assert isinstance(proc, BaseChunkProcessor)
+    assert proc.source == "handbook.md"
+    assert proc.processed_count == 0
+
+    r1 = proc.process("  Hello   RAG \\n World  ")
+    assert r1 == {"source": "handbook.md", "seq": 1, "text": "hello rag world"}
+    assert proc.processed_count == 1
+
+    proc_case = NormalizeChunkProcessor("spec.md", lowercase=False)
+    assert proc_case.process("  Fast   API ")["text"] == "Fast API"
+
+
+def test_duck_typed_embedder_matches_protocol_without_inheritance():
+    class DuckEmbedder:
+        def embed(self, text: str) -> list[float]:
+            return [float(len(text)), float(len(text.split()))]
+
+    duck = DuckEmbedder()
+    assert EmbedderProtocol not in DuckEmbedder.__mro__
+    assert isinstance(duck, EmbedderProtocol)
+
+    proc = NormalizeChunkProcessor("kb.md")
+    out = run_embed_pipeline(proc, duck, ["  Alpha   Beta ", "Gamma"])
+    assert out == [
+        {"source": "kb.md", "seq": 1, "text": "alpha beta", "vector": [10.0, 2.0]},
+        {"source": "kb.md", "seq": 2, "text": "gamma", "vector": [5.0, 1.0]},
+    ]
+    assert proc.processed_count == 2
+
+
+def test_pipeline_rejects_invalid_embedder_or_processor():
+    class BrokenEmbedder:
+        def encode(self, text: str) -> list[float]:
+            return [1.0]
+
+    proc = NormalizeChunkProcessor("kb.md")
+    with pytest.raises(TypeError):
+        run_embed_pipeline(proc, BrokenEmbedder(), ["hi"])  # type: ignore[arg-type]
+
+    class FakeProc:
+        def process(self, text: str):
+            return {"source": "x", "seq": 1, "text": text}
+
+    class OkEmbedder:
+        def embed(self, text: str) -> list[float]:
+            return [1.0]
+
+    with pytest.raises(TypeError):
+        run_embed_pipeline(FakeProc(), OkEmbedder(), ["hi"])  # type: ignore[arg-type]
+''',
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Абстрактный метод и super().__init__",
+                    "content": "В `BaseChunkProcessor` пометь `transform` декоратором `@abstractmethod`. В `NormalizeChunkProcessor.__init__` обязательно вызови `super().__init__(source)` первой строкой.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "Структурный контракт @runtime_checkable Protocol",
+                    "content": "В `EmbedderProtocol(Protocol)` объяви метод `def embed(self, text: str) -> list[float]: ...` (вместо пустого `pass`, иначе `isinstance` примет любой объект!).",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Проверка контрактов в run_embed_pipeline",
+                    "content": "Проверь `if not isinstance(processor, BaseChunkProcessor) or not isinstance(embedder, EmbedderProtocol): raise TypeError(...)`, затем в цикле вызывай `item = processor.process(raw)` и `embedder.embed(item['text'])`.",
                 },
             ],
         },

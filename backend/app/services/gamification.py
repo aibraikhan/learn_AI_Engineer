@@ -7,19 +7,20 @@ from typing import Any, Literal
 from curriculum import get_all_modules
 from curriculum.schema import LessonSpec
 
-from .. import db
+from ..db.engine import DEFAULT_OWNER_ID, today_utc_str, utc_now_iso
+from ..repositories import ai_settings_repo, progress_repo
 
 RANKS: list[tuple[str, str, int]] = [
     ("L0", "Python Apprentice", 0),
-    ("L1", "Python Foundations I", 400),
-    ("L2", "Python Foundations II", 950),
-    ("L3", "Core Python Developer", 1600),
-    ("L4", "Async Systems Engineer", 2250),
-    ("L5", "SQL & Data Engineer", 2950),
-    ("L6", "FastAPI Backend Engineer", 3700),
-    ("L7", "Docker & Production Backend", 4500),
-    ("L8", "LLM & RAG Systems Engineer", 5400),
-    ("L9", "AI Engineer 2027", 6600),
+    ("L1", "Junior: Python Foundations", 500),
+    ("L2", "Junior: CS, DSA & Testing", 1300),
+    ("L3", "Strong Junior: Core & Async", 2300),
+    ("L4", "Strong Junior: SQL & FastAPI", 3500),
+    ("L5", "Middle: Infra, Queues & K8s", 4800),
+    ("L6", "Middle: LLM & Hybrid RAG", 6200),
+    ("L7", "Middle: Agents, MCP & LLMOps", 7700),
+    ("L8", "Senior: Open-Weights & LoRA", 9200),
+    ("L9", "Senior AI Engineer 2027", 10800),
 ]
 
 ACHIEVEMENT_DEFS: list[tuple[str, str, str]] = [
@@ -29,7 +30,7 @@ ACHIEVEMENT_DEFS: list[tuple[str, str, str]] = [
     ("boss_slayer", "Убийца Босса", "Пройти первый Boss Stage проекта NexusAI"),
     ("streak_3", "Серия 3 дня", "Учиться 3 дня подряд"),
     ("foundations_graduate", "Фундамент заложен", "Завершить все уроки вводных модулей M1 и M2"),
-    ("sql_master", "SQL & Data Мастер", "Завершить все уроки SQL-модуля M5"),
+    ("sql_master", "SQL & Data Мастер", "Завершить все уроки SQL-модуля M7"),
     ("ai_engineer_2027", "AI Engineer 2027", "Достичь финального ранга L9"),
 ]
 
@@ -85,9 +86,12 @@ def compute_xp_multiplier(
     return multiplier, False
 
 
-def record_activity_streak(conn: sqlite3.Connection) -> int:
-    profile = db.get_profile_row(conn)
-    today_str = db.today_utc_str()
+def record_activity_streak(
+    conn: sqlite3.Connection,
+    user_id: str = DEFAULT_OWNER_ID,
+) -> int:
+    profile = progress_repo.get_profile_row(conn, user_id=user_id)
+    today_str = today_utc_str()
     today_date = date.fromisoformat(today_str)
     last_str = profile.get("last_activity_date")
     streak = int(profile.get("streak_days") or 0)
@@ -104,17 +108,38 @@ def record_activity_streak(conn: sqlite3.Connection) -> int:
             streak = 1
 
     conn.execute(
-        "UPDATE profile SET streak_days = ?, last_activity_date = ? WHERE id = 1",
-        (streak, today_str),
+        "UPDATE user_profiles SET streak_days = ?, last_activity_date = ? WHERE user_id = ?",
+        (streak, today_str, user_id),
     )
     return streak
 
 
-def award_xp(conn: sqlite3.Connection, delta_xp: int) -> int:
+def award_xp(
+    conn: sqlite3.Connection,
+    delta_xp: int,
+    user_id: str = DEFAULT_OWNER_ID,
+) -> int:
+    progress_repo.get_profile_row(conn, user_id=user_id)
     if delta_xp > 0:
-        conn.execute("UPDATE profile SET xp = xp + ? WHERE id = 1", (delta_xp,))
-    row = conn.execute("SELECT xp FROM profile WHERE id = 1").fetchone()
+        conn.execute(
+            "UPDATE user_profiles SET xp = xp + ? WHERE user_id = ?",
+            (delta_xp, user_id),
+        )
+    row = conn.execute(
+        "SELECT xp FROM user_profiles WHERE user_id = ?", (user_id,)
+    ).fetchone()
     return int(row["xp"]) if row else 0
+
+
+def increment_pure_brain(
+    conn: sqlite3.Connection,
+    user_id: str = DEFAULT_OWNER_ID,
+) -> None:
+    progress_repo.get_profile_row(conn, user_id=user_id)
+    conn.execute(
+        "UPDATE user_profiles SET pure_brain_count = pure_brain_count + 1 WHERE user_id = ?",
+        (user_id,),
+    )
 
 
 def schedule_initial_review(
@@ -122,10 +147,12 @@ def schedule_initial_review(
     lesson_id: str,
     days: int = 1,
     only_if_missing: bool = True,
+    user_id: str = DEFAULT_OWNER_ID,
 ) -> None:
     if only_if_missing:
         existing = conn.execute(
-            "SELECT lesson_id FROM reviews WHERE lesson_id = ?", (lesson_id,)
+            "SELECT lesson_id FROM user_reviews WHERE user_id = ? AND lesson_id = ?",
+            (user_id, lesson_id),
         ).fetchone()
         if existing is not None:
             return
@@ -133,13 +160,13 @@ def schedule_initial_review(
     due_at = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
     conn.execute(
         """
-        INSERT INTO reviews (lesson_id, due_at, interval_days, ease_factor, reps, last_reviewed_at)
-        VALUES (?, ?, ?, 2.5, 1, NULL)
-        ON CONFLICT(lesson_id) DO UPDATE SET
+        INSERT INTO user_reviews (user_id, lesson_id, due_at, interval_days, ease_factor, reps, last_reviewed_at)
+        VALUES (?, ?, ?, ?, 2.5, 1, NULL)
+        ON CONFLICT(user_id, lesson_id) DO UPDATE SET
             due_at = excluded.due_at,
             interval_days = excluded.interval_days
         """,
-        (lesson_id, due_at, days),
+        (user_id, lesson_id, due_at, days),
     )
 
 
@@ -147,8 +174,12 @@ def apply_fsrs_rating(
     conn: sqlite3.Connection,
     lesson_id: str,
     rating: Literal["again", "hard", "good", "easy"],
+    user_id: str = DEFAULT_OWNER_ID,
 ) -> dict[str, Any]:
-    row = conn.execute("SELECT * FROM reviews WHERE lesson_id = ?", (lesson_id,)).fetchone()
+    row = conn.execute(
+        "SELECT * FROM user_reviews WHERE user_id = ? AND lesson_id = ?",
+        (user_id, lesson_id),
+    ).fetchone()
     now = datetime.now(timezone.utc)
 
     if row is None:
@@ -187,16 +218,16 @@ def apply_fsrs_rating(
     due_at = (now + timedelta(days=next_interval)).isoformat()
     conn.execute(
         """
-        INSERT INTO reviews (lesson_id, due_at, interval_days, ease_factor, reps, last_reviewed_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(lesson_id) DO UPDATE SET
+        INSERT INTO user_reviews (user_id, lesson_id, due_at, interval_days, ease_factor, reps, last_reviewed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, lesson_id) DO UPDATE SET
             due_at = excluded.due_at,
             interval_days = excluded.interval_days,
             ease_factor = excluded.ease_factor,
             reps = excluded.reps,
             last_reviewed_at = excluded.last_reviewed_at
         """,
-        (lesson_id, due_at, next_interval, ease, reps, now.isoformat()),
+        (user_id, lesson_id, due_at, next_interval, ease, reps, now.isoformat()),
     )
     return {
         "lesson_id": lesson_id,
@@ -207,16 +238,19 @@ def apply_fsrs_rating(
     }
 
 
-def evaluate_and_unlock_achievements(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Unlock any newly satisfied achievements and return them."""
+def evaluate_and_unlock_achievements(
+    conn: sqlite3.Connection,
+    user_id: str = DEFAULT_OWNER_ID,
+) -> list[dict[str, Any]]:
+    """Unlock any newly satisfied achievements for user_id and return them."""
     modules = get_all_modules()
     active_lesson_ids = {l.id for m in modules for l in m.lessons}
     active_boss_ids = {m.boss.id for m in modules}
 
-    progress_map = db.get_all_lesson_progress(conn)
-    notebook_map = db.get_all_notebook_entries(conn)
-    boss_map = db.get_boss_progress_map(conn)
-    profile_row = db.get_profile_row(conn)
+    progress_map = progress_repo.get_all_lesson_progress(conn, user_id=user_id)
+    notebook_map = progress_repo.get_all_notebook_entries(conn, user_id=user_id)
+    boss_map = progress_repo.get_boss_progress_map(conn, user_id=user_id)
+    profile_row = progress_repo.get_profile_row(conn, user_id=user_id)
 
     completed_lessons = sum(
         1
@@ -246,9 +280,16 @@ def evaluate_and_unlock_achievements(conn: sqlite3.Connection) -> list[dict[str,
         and all(progress_map.get(l.id, {}).get("status") == "completed" for l in m2_mod.lessons)
     )
 
-    sql_mod = next(
-        (m for m in modules if m.id == "m5-sql-postgres" or any(l.lesson_type == "sql" for l in m.lessons)),
-        None,
+    sql_mod = (
+        next((m for m in modules if m.id == "m7-sql-postgres"), None)
+        or next(
+            (m for m in modules if sum(1 for l in m.lessons if l.lesson_type == "sql") >= 3),
+            None,
+        )
+        or next(
+            (m for m in modules if any(l.lesson_type == "sql" for l in m.lessons)),
+            None,
+        )
     )
     sql_all_done = bool(sql_mod) and all(
         progress_map.get(l.id, {}).get("status") == "completed" for l in sql_mod.lessons
@@ -267,16 +308,18 @@ def evaluate_and_unlock_achievements(conn: sqlite3.Connection) -> list[dict[str,
 
     existing = {
         row["id"]
-        for row in conn.execute("SELECT id FROM achievements").fetchall()
+        for row in conn.execute(
+            "SELECT id FROM user_achievements WHERE user_id = ?", (user_id,)
+        ).fetchall()
     }
     newly_unlocked: list[dict[str, Any]] = []
-    now_iso = db.utc_now_iso()
+    now_iso = utc_now_iso()
 
     for ach_id, title, description in ACHIEVEMENT_DEFS:
         if conditions.get(ach_id) and ach_id not in existing:
             conn.execute(
-                "INSERT OR IGNORE INTO achievements (id, unlocked_at) VALUES (?, ?)",
-                (ach_id, now_iso),
+                "INSERT OR IGNORE INTO user_achievements (user_id, id, unlocked_at) VALUES (?, ?, ?)",
+                (user_id, ach_id, now_iso),
             )
             newly_unlocked.append(
                 {
@@ -290,7 +333,10 @@ def evaluate_and_unlock_achievements(conn: sqlite3.Connection) -> list[dict[str,
     return newly_unlocked
 
 
-def build_profile_payload(conn: sqlite3.Connection) -> dict[str, Any]:
+def build_profile_payload(
+    conn: sqlite3.Connection,
+    user_id: str = DEFAULT_OWNER_ID,
+) -> dict[str, Any]:
     modules = get_all_modules()
     active_lesson_ids = {l.id for m in modules for l in m.lessons}
     active_boss_ids = {m.boss.id for m in modules}
@@ -299,11 +345,11 @@ def build_profile_payload(conn: sqlite3.Connection) -> dict[str, Any]:
     total_bosses = len(modules)
     total_notebooks = total_lessons
 
-    profile_row = db.get_profile_row(conn)
-    progress_map = db.get_all_lesson_progress(conn)
-    notebook_map = db.get_all_notebook_entries(conn)
-    boss_map = db.get_boss_progress_map(conn)
-    ai_settings = db.get_ai_settings_row(conn)
+    profile_row = progress_repo.get_profile_row(conn, user_id=user_id)
+    progress_map = progress_repo.get_all_lesson_progress(conn, user_id=user_id)
+    notebook_map = progress_repo.get_all_notebook_entries(conn, user_id=user_id)
+    boss_map = progress_repo.get_boss_progress_map(conn, user_id=user_id)
+    ai_settings = ai_settings_repo.get_ai_settings_row(conn, user_id=user_id)
 
     lessons_completed = sum(
         1
@@ -326,7 +372,9 @@ def build_profile_payload(conn: sqlite3.Connection) -> dict[str, Any]:
 
     unlocked_ids = {
         row["id"]
-        for row in conn.execute("SELECT id FROM achievements").fetchall()
+        for row in conn.execute(
+            "SELECT id FROM user_achievements WHERE user_id = ?", (user_id,)
+        ).fetchall()
     }
     achievements = [
         {

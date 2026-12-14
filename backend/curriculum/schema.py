@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
+CurriculumTier = Literal["junior", "strong_junior", "middle", "senior"]
+
 
 class OfficialDocsSpec(BaseModel):
     title: str
@@ -81,8 +83,9 @@ class BossSpec(BaseModel):
 
 class ModuleSpec(BaseModel):
     id: str
-    order: int = Field(..., ge=1, le=20)
+    order: int = Field(..., ge=1, le=25)
     code: str
+    tier: CurriculumTier = "middle"
     title: str
     subtitle: str
     grade_unlocked: str

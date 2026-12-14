@@ -171,6 +171,8 @@ def test_dashboard_roadmap_and_lesson_detail(client: TestClient):
     assert roadmap.status_code == 200
     modules = roadmap.json()["modules"]
     assert len(modules) >= 1
+    for m in modules:
+        assert m["tier"] in {"junior", "strong_junior", "middle", "senior"}
 
     first_lesson = modules[0]["lessons"][0]
     assert first_lesson["difficulty"] in {"beginner", "intermediate", "advanced"}
@@ -179,6 +181,7 @@ def test_dashboard_roadmap_and_lesson_detail(client: TestClient):
     assert detail.status_code == 200
     ld = detail.json()
     assert ld["id"] == first_lesson_id
+    assert ld["module_tier"] == modules[0]["tier"]
     assert ld["difficulty"] in {"beginner", "intermediate", "advanced"}
     assert isinstance(ld["worked_example_markdown"], str)
     assert ld["ai_setup_required"] == modules[0]["ai_setup_required"]
@@ -306,11 +309,11 @@ def test_notebook_and_fsrs_reviews(client: TestClient):
     with db.get_connection() as conn:
         conn.execute(
             """
-            INSERT INTO reviews (lesson_id, due_at, interval_days, ease_factor, reps)
-            VALUES (?, ?, 1, 2.5, 1)
-            ON CONFLICT(lesson_id) DO UPDATE SET due_at = excluded.due_at, interval_days = 1
+            INSERT INTO user_reviews (user_id, lesson_id, due_at, interval_days, ease_factor, reps)
+            VALUES (?, ?, ?, 1, 2.5, 1)
+            ON CONFLICT(user_id, lesson_id) DO UPDATE SET due_at = excluded.due_at, interval_days = 1
             """,
-            (lesson_id, past_iso),
+            (db.DEFAULT_OWNER_ID, lesson_id, past_iso),
         )
 
     reviews = client.get("/api/reviews").json()
@@ -511,10 +514,12 @@ def test_sample_fallback_module_and_error_explanations_api(
 
     with TestClient(app) as c:
         rm = c.get("/api/roadmap").json()["modules"][0]
+        assert rm["tier"] == "middle"
         assert rm["lessons"][0]["difficulty"] == "beginner"
         assert rm["lessons"][1]["difficulty"] == "intermediate"
 
         d1 = c.get("/api/lessons/m10-l1-sample").json()
+        assert d1["module_tier"] == "middle"
         assert d1["difficulty"] == "beginner"
         assert d1["worked_example_markdown"] == "Вход: `add(2, 3)` → Шаги → Вывод: `5`."
         assert d1["ai_setup_required"] == "none"
@@ -690,22 +695,24 @@ def test_error_explainer_live_and_sql_cases(client: TestClient):
 
 def test_gamification_ranks_and_orphaned_rows_filtering(tmp_path: Path):
     assert gamification.compute_rank(0)["rank_code"] == "L0"
-    l9 = gamification.compute_rank(6600)
+    l6 = gamification.compute_rank(6600)
+    assert l6["rank_code"] == "L6"
+    l9 = gamification.compute_rank(10800)
     assert l9["rank_code"] == "L9"
-    assert l9["rank_title"] == "AI Engineer 2027"
+    assert l9["rank_title"] == "Senior AI Engineer 2027"
 
     test_db = tmp_path / "orphan_filter.db"
     db.init_db(test_db)
     with db.get_connection(test_db) as conn:
         # Insert orphaned records that do not match any active curriculum ID
         conn.execute(
-            "INSERT INTO lesson_progress (lesson_id, status, best_xp) VALUES ('orphan-lesson-99', 'completed', 150)"
+            "INSERT INTO user_lesson_progress (user_id, lesson_id, status, best_xp) VALUES ('local-owner', 'orphan-lesson-99', 'completed', 150)"
         )
         conn.execute(
-            "INSERT INTO notebook_entries (lesson_id, completed, xp_awarded) VALUES ('orphan-lesson-99', 1, 15)"
+            "INSERT INTO user_notebook_entries (user_id, lesson_id, completed, xp_awarded) VALUES ('local-owner', 'orphan-lesson-99', 1, 15)"
         )
         conn.execute(
-            "INSERT INTO boss_progress (boss_id, completed, xp_awarded) VALUES ('orphan-boss-99', 1, 300)"
+            "INSERT INTO user_boss_progress (user_id, boss_id, completed, xp_awarded) VALUES ('local-owner', 'orphan-boss-99', 1, 300)"
         )
 
         gamification.evaluate_and_unlock_achievements(conn)
@@ -714,3 +721,103 @@ def test_gamification_ranks_and_orphaned_rows_filtering(tmp_path: Path):
         assert profile["notebooks_logged"] == 0
         assert profile["bosses_completed"] == 0
         assert not any(a["unlocked"] for a in profile["achievements"])
+
+
+def test_sql_master_targets_m7_over_intro_m4_and_falls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    def _mk_sql_lesson(lid: str, order: int) -> dict:
+        return {
+            "id": lid,
+            "order": order,
+            "title": lid,
+            "lesson_type": "sql",
+            "xp": 100,
+            "estimated_minutes": 10,
+            "theory_markdown": "T",
+            "official_docs": {
+                "title": "D",
+                "url": "https://sqlite.org",
+                "signature": "SELECT",
+                "ru_explanation": "S",
+            },
+            "notebook_prompt": {
+                "note_number": lid.upper(),
+                "title": "N",
+                "what_to_draw": "D",
+                "why_it_matters": "W",
+            },
+            "interview_trap": {"question": "Q", "ideal_answer": "A"},
+            "task_markdown": "Task",
+            "starter_code": "SELECT 0;",
+            "reference_solution": "SELECT 1;",
+            "sql_setup": {"schema_sql": "CREATE TABLE t(x INT);", "expected_query": "SELECT 1;"},
+            "hints": [{"level": 1, "penalty_pct": 15, "title": "H", "content": "C"}],
+        }
+
+    def _mk_mod(mid: str, order: int, code: str, tier: str, lessons: list[dict]) -> ModuleSpec:
+        return ModuleSpec.model_validate(
+            {
+                "id": mid,
+                "order": order,
+                "code": code,
+                "tier": tier,
+                "title": mid,
+                "subtitle": "S",
+                "grade_unlocked": "L1",
+                "skills": ["SQL"],
+                "ai_setup_required": "none",
+                "boss": {
+                    "id": f"boss-{code.lower()}",
+                    "title": "B",
+                    "workspace_dir": "student_workspace/foundations_m1_cli_parser",
+                    "xp_reward": 100,
+                    "description_markdown": "D",
+                    "deliverables": ["analyzer.py"],
+                    "notebook_blueprint": "N",
+                    "test_code": "def test_b(): assert False\n",
+                },
+                "lessons": lessons,
+            }
+        )
+
+    m4_intro = _mk_mod("m4-git-pytest-http-sql", 4, "M4", "junior", [_mk_sql_lesson("m4-l4", 1)])
+    m7_main = _mk_mod(
+        "m7-sql-postgres",
+        7,
+        "M7",
+        "strong_junior",
+        [_mk_sql_lesson("m7-l1", 1), _mk_sql_lesson("m7-l2", 2)],
+    )
+
+    test_db = tmp_path / "sql_master.db"
+    db.init_db(test_db)
+    monkeypatch.setattr(gamification, "get_all_modules", lambda: [m4_intro, m7_main])
+
+    with db.get_connection(test_db) as conn:
+        # Completing M4's single intro SQL lesson must NOT unlock sql_master
+        conn.execute(
+            "INSERT INTO user_lesson_progress (user_id, lesson_id, status, best_xp) VALUES ('local-owner', 'm4-l4', 'completed', 100)"
+        )
+        unlocked1 = gamification.evaluate_and_unlock_achievements(conn)
+        assert not any(a["id"] == "sql_master" for a in unlocked1)
+
+        # Completing all M7 lessons unlocks sql_master with M7 description
+        conn.execute(
+            "INSERT INTO user_lesson_progress (user_id, lesson_id, status, best_xp) VALUES ('local-owner', 'm7-l1', 'completed', 100), ('local-owner', 'm7-l2', 'completed', 100)"
+        )
+        unlocked2 = gamification.evaluate_and_unlock_achievements(conn)
+        sql_ach = next((a for a in unlocked2 if a["id"] == "sql_master"), None)
+        assert sql_ach is not None
+        assert "M7" in sql_ach["description"]
+
+    # Fallback check: 1-module fixture with a single SQL lesson still unlocks sql_master
+    fixture_db = tmp_path / "sql_fixture.db"
+    db.init_db(fixture_db)
+    monkeypatch.setattr(gamification, "get_all_modules", lambda: [m4_intro])
+    with db.get_connection(fixture_db) as conn:
+        conn.execute(
+            "INSERT INTO user_lesson_progress (user_id, lesson_id, status, best_xp) VALUES ('local-owner', 'm4-l4', 'completed', 100)"
+        )
+        unlocked_fb = gamification.evaluate_and_unlock_achievements(conn)
+        assert any(a["id"] == "sql_master" for a in unlocked_fb)

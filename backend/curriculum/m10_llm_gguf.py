@@ -1,14 +1,15 @@
-"""Module 8: LLM APIs & Local HuggingFace GGUF Serving."""
+"""Module 10: LLM APIs & Local HuggingFace GGUF Serving."""
 
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m8-llm-gguf",
-    "order": 8,
-    "code": "M8",
+    "id": "m10-llm-gguf",
+    "order": 10,
+    "code": "M10",
+    "tier": "middle",
     "title": "LLM API и локальный HuggingFace GGUF",
     "subtitle": "Управление контекстным окном, Gemini AI Studio, GGUF на Mac Metal, Structured Outputs, Tool Loops и Fallback Router",
-    "grade_unlocked": "L8: LLM Systems Engineer",
+    "grade_unlocked": "L6: Middle: LLM & Hybrid RAG",
     "skills": [
         "Context Window Budgeting",
         "Gemini generateContent API",
@@ -19,13 +20,13 @@ MODULE: dict = {
     ],
     "ai_setup_required": "optional_gemini_or_gguf",
     "boss": {
-        "id": "boss-m8",
+        "id": "boss-m10",
         "title": "NexusAI Multi-Provider LLM Gateway",
         "workspace_dir": "student_workspace/nexus_ai/stage_6_llm",
         "xp_reward": 300,
         "deliverables": ["gateway.py", "tools.py"],
         "description_markdown": (
-            "## Босс-проект Stage 6: NexusAI LLM Gateway\n\n"
+            "## Босс-проект M10 (Stage 6): NexusAI LLM Gateway\n\n"
             "Соберите production-шлюз для **NexusAI** в `student_workspace/nexus_ai/stage_6_llm/`:\n\n"
             "1. **`gateway.py`**:\n"
             "   - `trim_context(messages, max_tokens, per_message_overhead=4)`: сохраняет `system`-сообщения и самые свежие реплики в пределах бюджета.\n"
@@ -143,7 +144,7 @@ def test_tool_loop_executes_and_recovers_error():
     },
     "lessons": [
         {
-            "id": "m8-l1-context-budget",
+            "id": "m10-l1-context-budget",
             "order": 1,
             "title": "Бюджет контекстного окна и Rolling Trimmer",
             "lesson_type": "python",
@@ -181,7 +182,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "В проде бюджет считается через tokenizer модели (или локальный fallback `ceil(len(text)/4)`), резервируя место под `max_output_tokens`.",
             },
             "notebook_prompt": {
-                "note_number": "M8-01",
+                "note_number": "M10-01",
                 "title": "Rolling Context Trimmer",
                 "what_to_draw": "Схему окна памяти: [Pinned System Prompt] + [Dropped Old Turns ...] + [Kept Latest Turns] <= max_tokens.",
                 "why_it_matters": "На собеседовании по LLM-системам часто спрашивают, как не потерять system prompt при обрезке длинного чата и не сломать порядок ролей.",
@@ -306,7 +307,7 @@ def test_tool_loop_executes_and_recovers_error():
             ],
         },
         {
-            "id": "m8-l2-multi-provider",
+            "id": "m10-l2-multi-provider",
             "order": 2,
             "title": "Multi-Provider Adapter: Gemini AI Studio и локальный GGUF",
             "lesson_type": "python",
@@ -342,7 +343,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "Gemini использует `systemInstruction` + `contents[].parts[].text`, а локальный `llama-server` / Ollama следует стандарту OpenAI `choices[0].message.content`.",
             },
             "notebook_prompt": {
-                "note_number": "M8-02",
+                "note_number": "M10-02",
                 "title": "Provider Adapter Pattern",
                 "what_to_draw": "Таблицу маппинга полей: Internal Message -> [Gemini contents + systemInstruction] vs [GGUF /v1/chat/completions].",
                 "why_it_matters": "Позволяет переключать облачный Gemini и локальный GGUF одной переменной окружения без переписывания агентов.",
@@ -501,7 +502,7 @@ def test_tool_loop_executes_and_recovers_error():
             ],
         },
         {
-            "id": "m8-l3-structured-outputs",
+            "id": "m10-l3-structured-outputs",
             "order": 3,
             "title": "Structured Outputs: парсинг JSON и авто-ремонт в Pydantic v2",
             "lesson_type": "python",
@@ -532,7 +533,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "`model_validate_json` парсит и валидирует JSON за один проход в Rust-ядре Pydantic v2, а `model_json_schema()` даёт готовую схему для repair-промпта.",
             },
             "notebook_prompt": {
-                "note_number": "M8-03",
+                "note_number": "M10-03",
                 "title": "Structured Output Repair Loop",
                 "what_to_draw": "Блок-схему: Prompt -> LLM -> extract_json_block -> Pydantic validate -> [OK: Return] / [Fail: Repair Prompt + Schema -> Retry].",
                 "why_it_matters": "Обеспечивает 99%+ надёжность интеграции LLM с базой данных и API даже на компактных локальных GGUF моделях.",
@@ -669,7 +670,7 @@ def test_tool_loop_executes_and_recovers_error():
             ],
         },
         {
-            "id": "m8-l4-tool-calling-loop",
+            "id": "m10-l4-tool-calling-loop",
             "order": 4,
             "title": "Native Tool Calling Loop без фреймворков",
             "lesson_type": "python",
@@ -703,7 +704,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "LLM никогда не выполняет код сама — она лишь эмитит намерение (`tool_call`), а оркестратор исполняет функцию и возвращает наблюдение обратно в контекст.",
             },
             "notebook_prompt": {
-                "note_number": "M8-04",
+                "note_number": "M10-04",
                 "title": "Native Tool Calling Loop",
                 "what_to_draw": "Кольцо: User Prompt -> LLM -> [tool_calls?] -> Registry Exec (try/except) -> Append role=tool -> back to LLM | [final?] -> Return.",
                 "why_it_matters": "Понимание этого цикла позволяет отлаживать любого агента и не зависеть от магии тяжёлых фреймворков.",
@@ -863,7 +864,7 @@ def test_tool_loop_executes_and_recovers_error():
             ],
         },
         {
-            "id": "m8-l5-router-fallback-cost",
+            "id": "m10-l5-router-fallback-cost",
             "order": 5,
             "title": "Resilient Model Router: Fallback 429/503 и Cost Tracker",
             "lesson_type": "python",
@@ -895,7 +896,7 @@ def test_tool_loop_executes_and_recovers_error():
                 "ru_explanation": "Различайте retryable ошибки инфраструктуры (429/5xx) и фатальные ошибки запроса (400/401/403), чтобы не скрывать баги аутентификации за fallback-цепочкой.",
             },
             "notebook_prompt": {
-                "note_number": "M8-05",
+                "note_number": "M10-05",
                 "title": "Resilient Router & Cost Tracker",
                 "what_to_draw": "Decision tree: Primary call -> [200: calc cost & return] | [429/503: try Secondary] | [400/401: fail fast].",
                 "why_it_matters": "Production AI-сервисы оценивают по SLA (uptime при лимитах API) и FinOps (контроль стоимости токенов).",

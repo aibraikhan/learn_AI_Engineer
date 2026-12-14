@@ -4,6 +4,7 @@ MODULE: dict = {
     "id": "m2-python-dicts-files-oop",
     "order": 2,
     "code": "M2",
+    "tier": "junior",
     "title": "Python с нуля II: Словари, файлы, ошибки и классы",
     "subtitle": "Переход от скриптов к инженерному коду: dict и JSON, множества set, try/except, чтение файлов через pathlib и основы ООП (class).",
     "grade_unlocked": "L2: Python Foundations II",

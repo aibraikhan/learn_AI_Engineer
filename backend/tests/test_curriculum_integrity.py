@@ -20,18 +20,34 @@ def test_at_least_one_module_loaded():
     modules = get_all_modules()
     assert len(modules) >= 1, "No curriculum modules found in backend/curriculum/"
     orders = [m.order for m in modules]
-    assert orders == sorted(orders), "Modules must be sorted by order"
+    assert orders == list(range(1, len(modules) + 1)), (
+        f"Modules must have contiguous orders 1..N, got {orders}"
+    )
     assert len(set(m.id for m in modules)) == len(modules), "Duplicate module IDs"
+    assert len(set(m.boss.id for m in modules)) == len(modules), "Duplicate boss IDs"
+    for mod in modules:
+        assert mod.tier in ("junior", "strong_junior", "middle", "senior"), (
+            f"Invalid tier {mod.tier!r} on module {mod.code}"
+        )
 
 
 def test_curriculum_lessons_starter_fails_and_reference_passes():
     modules = get_all_modules()
     seen_lesson_ids: set[str] = set()
+    seen_note_numbers: set[str] = set()
     for mod in modules:
+        assert mod.tier in ("junior", "strong_junior", "middle", "senior"), (
+            f"Invalid tier {mod.tier!r} on module {mod.code}"
+        )
         assert len(mod.lessons) >= 5, f"Module {mod.code} must have at least 5 lessons"
         for lesson in mod.lessons:
             assert lesson.id not in seen_lesson_ids, f"Duplicate lesson ID: {lesson.id}"
             seen_lesson_ids.add(lesson.id)
+            note_num = lesson.notebook_prompt.note_number
+            assert note_num not in seen_note_numbers, (
+                f"Duplicate notebook_prompt.note_number {note_num!r} on {lesson.id}"
+            )
+            seen_note_numbers.add(note_num)
             assert lesson.worked_example_markdown.strip(), (
                 f"Lesson {lesson.id} must have non-empty worked_example_markdown"
             )
@@ -77,6 +93,9 @@ def test_curriculum_boss_scaffolds_exist_and_fail_initially():
         boss_dir = WORKSPACE_ROOT / boss.workspace_dir
         assert boss_dir.exists() and boss_dir.is_dir(), (
             f"Boss workspace_dir missing: {boss.workspace_dir}"
+        )
+        assert (boss_dir / "README.md").exists(), (
+            f"Boss {boss.id} missing README.md in {boss.workspace_dir}"
         )
         for deliverable in boss.deliverables:
             assert (boss_dir / deliverable).exists(), (

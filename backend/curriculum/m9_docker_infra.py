@@ -1,26 +1,29 @@
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m7-docker-infra",
-    "order": 7,
-    "code": "M7",
-    "title": "Docker, Compose, Configs & Redis Infra",
-    "subtitle": "Multi-stage Dockerfile, топология Compose, секрет-маскирующие конфиги, Sliding-Window Limiter и TTL+LRU Cache",
-    "grade_unlocked": "L7: Docker & Production Backend",
+    "id": "m9-docker-infra",
+    "order": 9,
+    "code": "M9",
+    "tier": "middle",
+    "title": "Docker, Очереди (Kafka/Streams), Redis & Kubernetes",
+    "subtitle": "Multi-stage Dockerfile, топология Compose, секрет-маскирующие конфиги, Rate Limiter, TTL+LRU Cache, Consumer Groups + DLQ и Kubernetes Probes",
+    "grade_unlocked": "L5: Middle: Infra, Queues & K8s",
     "skills": [
         "Multi-stage Dockerfile & Layer Caching",
         "Docker Compose Healthchecks & Topological Order",
         "Typed Config & Secret Masking",
         "Sliding-Window Rate Limiter (Redis ZSET Algorithm)",
         "TTL + LRU Semantic Cache",
+        "Event Broker Consumer Groups & Dead-Letter Queue (DLQ)",
+        "Kubernetes Deployment Probes & Resource Budgets",
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m7",
+        "id": "boss-m9",
         "title": "NexusAI Stage 5: Production Infra, Config, Limiter & Cache",
         "workspace_dir": "student_workspace/nexus_ai/stage_5_docker",
         "xp_reward": 300,
-        "description_markdown": """## Босс-проект M7 (Stage 5 NexusAI): Продакшн-инфраструктура NexusAI
+        "description_markdown": """## Босс-проект M9 (Stage 5 NexusAI): Продакшн-инфраструктура NexusAI
 
 Подготовь инфраструктурный слой для **NexusAI** в `student_workspace/nexus_ai/stage_5_docker/`:
 
@@ -131,7 +134,7 @@ def test_docker_compose_topology():
     },
     "lessons": [
         {
-            "id": "m7-l1-dockerfile-multistage",
+            "id": "m9-l1-dockerfile-multistage",
             "order": 1,
             "title": "Multi-stage Dockerfile: кэширование слоёв и Non-Root User",
             "lesson_type": "python",
@@ -174,7 +177,7 @@ COPY requirements.txt .
                 "ru_explanation": "Каждый FROM начинает новый чистый этап сборки. Команда COPY --from=builder переносит только собранные артефакты (например, /opt/venv), отбрасывая компиляторы и временные файлы.",
             },
             "notebook_prompt": {
-                "note_number": "M7-01",
+                "note_number": "M9-01",
                 "title": "Порядок слоёв Docker-кэша и Multi-stage",
                 "what_to_draw": "Нарисуй 2 колонки: слева Stage 1 (builder: python:3.12-slim -> COPY requirements.txt -> pip install), справа Stage 2 (runtime: COPY --from=builder -> COPY . . -> USER appuser -> CMD).",
                 "why_it_matters": "Правильный порядок слоёв ускоряет CI/CD деплой с 5 минут до 10 секунд, а non-root USER закрывает побег из контейнера на хост.",
@@ -364,7 +367,7 @@ def test_audit_accepts_non_root_after_root_setup():
             ],
         },
         {
-            "id": "m7-l2-compose-topology",
+            "id": "m9-l2-compose-topology",
             "order": 2,
             "title": "Docker Compose: pgvector, Redis, Healthchecks и граф зависимостей",
             "lesson_type": "python",
@@ -404,7 +407,7 @@ def test_audit_accepts_non_root_after_root_setup():
                 "ru_explanation": "condition: service_healthy заставляет Compose дождаться статуса healthy от healthcheck целевого контейнера перед стартом зависимого сервиса.",
             },
             "notebook_prompt": {
-                "note_number": "M7-02",
+                "note_number": "M9-02",
                 "title": "Топология Compose и condition: service_healthy",
                 "what_to_draw": "Нарисуй DAG: [pgvector:pg17 + healthcheck + volume] -->(service_healthy) [api] <--(service_healthy) [redis + healthcheck].",
                 "why_it_matters": "Именно эта схема (PostgreSQL + pgvector + Redis + FastAPI) является базовым стеком большинства AI-сервисов в продакшне.",
@@ -622,7 +625,7 @@ def test_cycle_detection_returns_empty_order():
             ],
         },
         {
-            "id": "m7-l3-typed-config",
+            "id": "m9-l3-typed-config",
             "order": 3,
             "title": "Typed Config Management & Secret Masking в Pydantic",
             "lesson_type": "python",
@@ -665,7 +668,7 @@ env = {
                 "ru_explanation": "Pydantic валидирует типы и диапазоны при инициализации. Переопределение __repr__ / __str__ или использование SecretStr защищает секреты от случайного попадания в traceback и stdout.",
             },
             "notebook_prompt": {
-                "note_number": "M7-03",
+                "note_number": "M9-03",
                 "title": "Fail-Fast Env Loader + Redacted Repr",
                 "what_to_draw": "Нарисуй схему старта: OS ENV dict -> AppSettings.validate() -> [Ошибка? Crash на 0-й секунде!] / [OK -> __repr__ скрывает пароль в URL и api_secret].",
                 "why_it_matters": "Пароль в DATABASE_URL (postgresql://user:PASS@host/db) регулярно утекает в логи CI/CD, если его не маскировать при выводе настроек.",
@@ -874,7 +877,7 @@ def test_invalid_concurrency_range_and_defaults():
             ],
         },
         {
-            "id": "m7-l4-sliding-window-limiter",
+            "id": "m9-l4-sliding-window-limiter",
             "order": 4,
             "title": "Sliding-Window Rate Limiter (алгоритм Redis ZSET)",
             "lesson_type": "python",
@@ -912,7 +915,7 @@ def test_invalid_concurrency_range_and_defaults():
                 "ru_explanation": "В продакшне эти 3 команды оборачиваются в Lua-скрипт в Redis для атомарности, а сама математика Sliding Window идентична очереди/отсортированному логу меток времени.",
             },
             "notebook_prompt": {
-                "note_number": "M7-04",
+                "note_number": "M9-04",
                 "title": "Sliding Window Log (ZREMRANGEBYSCORE + ZCARD + ZADD)",
                 "what_to_draw": "Нарисуй временную ось со скользящим окном `[now - W, now]`, точки-запросы внутри и выбывшие слева точки (`ts <= now - W`).",
                 "why_it_matters": "Ограничение RPS и RPM (requests per minute) на API-шлюзе защищает от 429 у провайдера LLM и от истощения бюджета за минуту.",
@@ -1081,7 +1084,7 @@ def test_invalid_constructor_args():
             ],
         },
         {
-            "id": "m7-l5-ttl-lru-cache",
+            "id": "m9-l5-ttl-lru-cache",
             "order": 5,
             "title": "TTL + LRU Semantic Cache с метриками Hit Rate",
             "lesson_type": "python",
@@ -1121,7 +1124,7 @@ def test_invalid_constructor_args():
                 "ru_explanation": "OrderedDict внутри хранит двусвязный список поверх хеш-таблицы, поэтому перестановка элемента в конец и удаление с начала выполняются за O(1).",
             },
             "notebook_prompt": {
-                "note_number": "M7-05",
+                "note_number": "M9-05",
                 "title": "OrderedDict: O(1) LRU + TTL Expiration",
                 "what_to_draw": "Нарисуй двусвязный список: слева LRU (вытесняется через popitem(last=False)), справа MRU (туда move_to_end(key) при get/set), а внутри каждого узла `(value, expires_at)`.",
                 "why_it_matters": "Классическая задача с системного собеседования (LeetCode 146 LRU Cache + TTL для продакшна).",
@@ -1331,6 +1334,688 @@ def test_stats_and_hit_rate():
                     "penalty_pct": 50,
                     "title": "Защита от деления на 0 в stats()",
                     "content": "Считай `total = self._hits + self._misses` и возвращай `0.0`, если `total == 0`.",
+                },
+            ],
+        },
+        {
+            "id": "m9-l6-message-broker-consumer-dlq",
+            "order": 6,
+            "title": "Очереди событий (Kafka / Redis Streams): Партиции, Consumer Groups и DLQ",
+            "lesson_type": "python",
+            "xp": 145,
+            "estimated_minutes": 18,
+            "difficulty": "intermediate",
+            "theory_markdown": """### Асинхронная шина событий в Kaspi / Ozon / inDrive
+
+Когда AI-сервис обрабатывает вебхуки платежей, генерацию отчётов или индексацию документов, синхронный HTTP не выдерживает пиков. Между API и воркерами ставят **партиционированный лог событий** (**Apache Kafka** или **Redis Streams `XREADGROUP`**):
+
+1. **Детерминированное партиционирование (`partition_key -> CRC32 % N`):** все события одного заказа или пользователя (`order-42`) попадают в **одну и ту же партицию** с монотонным `offset = 0, 1, 2...`, что гарантирует строгий порядок обработки по ключу при горизонтальном масштабировании.
+2. **Consumer Groups и идемпотентность (`event_id`):** брокеры работают в режиме *at-least-once* — при сетевом сбое одно событие может прийти дважды. Воркер обязан дедуплицировать уже обработанные `event_id` в рамках своей `group_id`, а разные группы (`billing-cg`, `analytics-cg`) читают поток независимо со своими `committed_offset`.
+3. **Poison Pill и Dead-Letter Queue (DLQ):** битое сообщение («ядовитая пилюля»), на котором воркер стабильно падает, не должно вечно блокировать партицию. После `max_deliveries` неудачных попыток оно перекладывается в **DLQ** с текстом ошибки и счётчиком попыток, а `committed_offset` сдвигается дальше.
+""",
+            "worked_example_markdown": """### Мини-пример: партиция, ретраи и карантин Poison Pill в DLQ
+
+Создаём `broker = EventBroker(num_partitions=4, max_deliveries=2)` и публикуем 2 события с одним `partition_key="user-7"`:
+- `CRC32("user-7") % 4` даёт одну и ту же партицию `p` для обоих событий:
+  - `offset=0`: `event_id="e1"`, `payload={"bad": True}` (хендлер бросает `ValueError("corrupt")`)
+  - `offset=1`: `event_id="e2"`, `payload={"bad": False}` (хендлер отрабатывает успешно)
+
+**Трассировка `consume_partition("rag-indexer", p, handler)`:**
+1. **Запуск 1:**
+   - Читаем `offset=0` (`e1`). Попытка `attempts[("rag-indexer", "e1")] = 1 < 2`.
+   - Хендлер падает → `1 < max_deliveries`, поэтому **останавливаемся (`break`)**, сохраняя порядок в партиции!
+   - Ответ: `{"processed": 0, "deduplicated": 0, "dlq_routed": 0, "pending_retry": True, "committed_offset": 0}`.
+2. **Запуск 2 (ретрай):**
+   - Снова читаем `offset=0` (`e1`). Попытка `attempts = 2 >= max_deliveries (2)`!
+   - Хендлер снова падает → `e1` отправляется в **DLQ**, `committed_offset` сдвигается на `1`, и цикл тут же обрабатывает `offset=1` (`e2`)!
+   - Ответ: `{"processed": 1, "deduplicated": 0, "dlq_routed": 1, "pending_retry": False, "committed_offset": 2}`.
+3. Если позже продюсер повторно пришлёт дубликат `event_id="e2"`, группа `"rag-indexer"` увидит его в `processed_ids`, пропустит вызов `handler` (`deduplicated=1`) и сдвинет `committed_offset` на `3`.
+""",
+            "official_docs": {
+                "title": "Apache Kafka Consumer Groups & Redis Streams XREADGROUP",
+                "url": "https://redis.io/docs/latest/develop/data-types/streams/",
+                "signature": "partition = zlib.crc32(key.encode('utf-8')) % num_partitions",
+                "ru_explanation": "И в Kafka, и в Redis Streams (XPENDING delivery count) счётчик доставок позволяет отследить poison-сообщения и изолировать их в DLQ без остановки всего конвейера.",
+            },
+            "notebook_prompt": {
+                "note_number": "M9-06",
+                "title": "Partitioned Log, Consumer Groups & DLQ",
+                "what_to_draw": "Нарисуй ключ `order_id` -> `CRC32 % N` -> Партиции `[P0, P1, ...]` с `offset` -> Consumer Group (dedup `event_id` + attempts counter) -> `[OK: commit offset | attempts >= max: DLQ]`.",
+                "why_it_matters": "На Middle-интервью в Kaspi, Ozon и inDrive обязательно спрашивают, как сохранить порядок событий одного заказа и что делать с битым сообщением в партиции.",
+            },
+            "interview_trap": {
+                "question": "Что произойдёт с порядком событий пользователя, если при первой же ошибке на `offset=0` сразу пропустить сообщение или отправить его в конец топика, продолжив читать `offset=1`?",
+                "ideal_answer": "Нарушится причинно-следственный порядок (например, событие `OrderPaid` обработается раньше упавшего `OrderCreated`). Поэтому ретраи выполняются на голове партиции до `max_deliveries`, и только подтверждённый poison pill изолируется в DLQ для ручного/отдельного разбора.",
+            },
+            "task_markdown": """Реализуй in-memory модель партиционированного брокера событий `EventBroker` в `solution.py`:
+
+1. `__init__(self, num_partitions: int = 4, max_deliveries: int = 3) -> None`:
+   - Проверь `num_partitions >= 1` и `max_deliveries >= 1` (иначе `ValueError`).
+2. `partition_for(self, partition_key: str) -> int`:
+   - Детерминированная партиция: `zlib.crc32(partition_key.encode("utf-8")) % self.num_partitions`.
+3. `publish(self, event_id: str, partition_key: str, payload: dict) -> dict`:
+   - Определяет `partition = self.partition_for(partition_key)` и `offset = len(partition_log)`.
+   - Добавляет в лог партиции запись `{"event_id": event_id, "partition_key": partition_key, "partition": partition, "offset": offset, "payload": dict(payload)}` и возвращает её копию.
+4. `consume_partition(self, group_id: str, partition: int, handler_fn: Callable[[dict], Any]) -> dict`:
+   - Если `partition < 0` или `partition >= self.num_partitions` -> `ValueError`.
+   - Читает события партиции начиная с текущего `committed_offset` этой `group_id` (изначально `0`):
+     - Если `event_id` уже успешно обрабатывался этой `group_id`: не вызывай `handler_fn`, увеличь `deduplicated += 1` и сдвинь `committed_offset += 1`.
+     - Иначе увеличь счётчик доставок `attempts` для `(group_id, event_id)` на `1` и вызови `handler_fn(dict(event["payload"]))`:
+       - При успехе: добавь `event_id` в обработанные для `group_id`, `processed += 1`, `committed_offset += 1`.
+       - При исключении `Exception as exc`:
+         - Если `attempts >= self.max_deliveries`: добавь в DLQ словарь `{"group_id": group_id, "event_id": event_id, "partition": partition, "offset": offset, "payload": dict(event["payload"]), "attempts": attempts, "error": str(exc)}`, увеличь `dlq_routed += 1`, сдвинь `committed_offset += 1` и продолжай чтение партиции.
+         - Если `attempts < self.max_deliveries`: установи `pending_retry = True` и **останови цикл** (`break`), не сдвигая `committed_offset`.
+   - Верни `{"processed": int, "deduplicated": int, "dlq_routed": int, "pending_retry": bool, "committed_offset": int}`.
+5. `get_dlq(self, group_id: str | None = None) -> list[dict]`:
+   - Возвращает список копий записей из DLQ (всех, если `group_id is None`, иначе отфильтрованных по `group_id`).
+""",
+            "starter_code": """from __future__ import annotations
+
+from collections import defaultdict
+from typing import Any, Callable
+import zlib
+
+# shortcut: in-memory partitioned log models Kafka/Redis-Streams consumer groups & DLQ offline, wire aiokafka/redis.xreadgroup in prod
+
+
+class EventBroker:
+    def __init__(self, num_partitions: int = 4, max_deliveries: int = 3) -> None:
+        # Шаг 1: Проверь num_partitions >= 1 и max_deliveries >= 1 (иначе ValueError)
+        # Шаг 2: Инициализируй списки партиций, offsets по group_id, множества processed_ids, счётчик attempts и список DLQ
+        raise NotImplementedError
+
+    def partition_for(self, partition_key: str) -> int:
+        # Шаг 1: Вычисли zlib.crc32(partition_key.encode("utf-8")) % self.num_partitions
+        raise NotImplementedError
+
+    def publish(self, event_id: str, partition_key: str, payload: dict) -> dict:
+        # Шаг 1: Определи партицию и offset, сохрани запись с копией payload и верни копию записи
+        raise NotImplementedError
+
+    def consume_partition(
+        self,
+        group_id: str,
+        partition: int,
+        handler_fn: Callable[[dict], Any],
+    ) -> dict:
+        # Шаг 1: Проверь диапазон 0 <= partition < self.num_partitions (иначе ValueError)
+        # Шаг 2: Иди от committed_offset: дедуплицируй знакомые event_id без вызова handler_fn
+        # Шаг 3: При ошибке handler_fn либо маршрутизируй в DLQ (attempts >= max_deliveries), либо остановись на pending_retry=True
+        raise NotImplementedError
+
+    def get_dlq(self, group_id: str | None = None) -> list[dict]:
+        # Шаг 1: Верни записи DLQ (все или только для указанного group_id)
+        raise NotImplementedError
+""",
+            "reference_solution": """from __future__ import annotations
+
+from collections import defaultdict
+from typing import Any, Callable
+import zlib
+
+# shortcut: in-memory partitioned log models Kafka/Redis-Streams consumer groups & DLQ offline, wire aiokafka/redis.xreadgroup in prod
+
+
+class EventBroker:
+    def __init__(self, num_partitions: int = 4, max_deliveries: int = 3) -> None:
+        if num_partitions < 1 or max_deliveries < 1:
+            raise ValueError("num_partitions and max_deliveries must be >= 1")
+        self.num_partitions = num_partitions
+        self.max_deliveries = max_deliveries
+        self._partitions: list[list[dict]] = [[] for _ in range(num_partitions)]
+        self._offsets: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+        self._processed_ids: dict[str, set[str]] = defaultdict(set)
+        self._attempts: dict[tuple[str, str], int] = defaultdict(int)
+        self._dlq: list[dict] = []
+
+    def partition_for(self, partition_key: str) -> int:
+        return zlib.crc32(partition_key.encode("utf-8")) % self.num_partitions
+
+    def publish(self, event_id: str, partition_key: str, payload: dict) -> dict:
+        part = self.partition_for(partition_key)
+        offset = len(self._partitions[part])
+        record = {
+            "event_id": event_id,
+            "partition_key": partition_key,
+            "partition": part,
+            "offset": offset,
+            "payload": dict(payload),
+        }
+        self._partitions[part].append(record)
+        return dict(record)
+
+    def consume_partition(
+        self,
+        group_id: str,
+        partition: int,
+        handler_fn: Callable[[dict], Any],
+    ) -> dict:
+        if partition < 0 or partition >= self.num_partitions:
+            raise ValueError(f"Invalid partition: {partition}")
+
+        part_log = self._partitions[partition]
+        offset = self._offsets[group_id][partition]
+        processed = 0
+        deduplicated = 0
+        dlq_routed = 0
+        pending_retry = False
+
+        while offset < len(part_log):
+            event = part_log[offset]
+            eid = event["event_id"]
+
+            if eid in self._processed_ids[group_id]:
+                deduplicated += 1
+                offset += 1
+                self._offsets[group_id][partition] = offset
+                continue
+
+            self._attempts[(group_id, eid)] += 1
+            attempt_no = self._attempts[(group_id, eid)]
+
+            try:
+                handler_fn(dict(event["payload"]))
+            except Exception as exc:
+                if attempt_no >= self.max_deliveries:
+                    self._dlq.append(
+                        {
+                            "group_id": group_id,
+                            "event_id": eid,
+                            "partition": partition,
+                            "offset": offset,
+                            "payload": dict(event["payload"]),
+                            "attempts": attempt_no,
+                            "error": str(exc),
+                        }
+                    )
+                    dlq_routed += 1
+                    offset += 1
+                    self._offsets[group_id][partition] = offset
+                    continue
+                pending_retry = True
+                break
+
+            self._processed_ids[group_id].add(eid)
+            processed += 1
+            offset += 1
+            self._offsets[group_id][partition] = offset
+
+        return {
+            "processed": processed,
+            "deduplicated": deduplicated,
+            "dlq_routed": dlq_routed,
+            "pending_retry": pending_retry,
+            "committed_offset": offset,
+        }
+
+    def get_dlq(self, group_id: str | None = None) -> list[dict]:
+        return [
+            dict(item)
+            for item in self._dlq
+            if group_id is None or item["group_id"] == group_id
+        ]
+""",
+            "test_code": """import pytest
+from solution import EventBroker
+
+
+def test_deterministic_partitioning_and_offsets():
+    broker = EventBroker(num_partitions=4, max_deliveries=3)
+    r1 = broker.publish("evt-1", "order-777", {"step": "created"})
+    r2 = broker.publish("evt-2", "order-777", {"step": "paid"})
+    assert r1["partition"] == r2["partition"]
+    assert 0 <= r1["partition"] < 4
+    assert r1["offset"] == 0 and r2["offset"] == 1
+
+
+def test_idempotent_dedup_and_independent_consumer_groups():
+    broker = EventBroker(num_partitions=2, max_deliveries=2)
+    rec = broker.publish("evt-10", "u1", {"amount": 500})
+    broker.publish("evt-10", "u1", {"amount": 500})  # producer retry duplicate
+    broker.publish("evt-11", "u1", {"amount": 900})
+    part = rec["partition"]
+
+    seen_billing = []
+    res_a = broker.consume_partition("billing-cg", part, lambda p: seen_billing.append(p["amount"]))
+    assert res_a == {
+        "processed": 2,
+        "deduplicated": 1,
+        "dlq_routed": 0,
+        "pending_retry": False,
+        "committed_offset": 3,
+    }
+    assert seen_billing == [500, 900]
+
+    # Second consumer group reads from offset 0 independently
+    seen_audit = []
+    res_b = broker.consume_partition("audit-cg", part, lambda p: seen_audit.append(p["amount"]))
+    assert res_b["processed"] == 2 and res_b["deduplicated"] == 1
+    assert seen_audit == [500, 900]
+
+
+def test_retry_and_dlq_quarantine_unblocks_partition():
+    broker = EventBroker(num_partitions=1, max_deliveries=3)
+    broker.publish("poison-1", "k1", {"poison": True})
+    broker.publish("healthy-2", "k1", {"poison": False})
+
+    handled = []
+
+    def handler(payload: dict) -> None:
+        if payload.get("poison"):
+            raise RuntimeError("schema mismatch")
+        handled.append(payload)
+
+    # Attempts 1 and 2 hold offset at 0
+    c1 = broker.consume_partition("workers", 0, handler)
+    assert c1["pending_retry"] is True and c1["committed_offset"] == 0 and c1["dlq_routed"] == 0
+    c2 = broker.consume_partition("workers", 0, handler)
+    assert c2["pending_retry"] is True and c2["committed_offset"] == 0 and c2["dlq_routed"] == 0
+
+    # Attempt 3 hits max_deliveries -> poison-1 moves to DLQ and healthy-2 is processed!
+    c3 = broker.consume_partition("workers", 0, handler)
+    assert c3 == {
+        "processed": 1,
+        "deduplicated": 0,
+        "dlq_routed": 1,
+        "pending_retry": False,
+        "committed_offset": 2,
+    }
+    assert len(handled) == 1
+    dlq = broker.get_dlq("workers")
+    assert len(dlq) == 1
+    assert dlq[0]["event_id"] == "poison-1"
+    assert dlq[0]["attempts"] == 3
+    assert "schema mismatch" in dlq[0]["error"]
+
+
+def test_validation_errors():
+    with pytest.raises(ValueError):
+        EventBroker(num_partitions=0)
+    with pytest.raises(ValueError):
+        EventBroker(num_partitions=2, max_deliveries=0)
+    b = EventBroker(num_partitions=2)
+    with pytest.raises(ValueError):
+        b.consume_partition("cg", 5, lambda p: None)
+""",
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Детерминированный хеш CRC32",
+                    "content": "Встроенный `hash()` в Python рандомизирован между процессами (`PYTHONHASHSEED`). Используй `zlib.crc32(partition_key.encode('utf-8')) % self.num_partitions`.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "Изоляция состояния по Consumer Group",
+                    "content": "Храни `offsets[group_id][partition]`, `processed_ids[group_id]` и `attempts[(group_id, event_id)]`, чтобы разные группы не мешали друг другу.",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Поведение при ошибке handler_fn",
+                    "content": "Если `attempt_no >= self.max_deliveries`, запиши событие в `self._dlq` и сдвинь `offset += 1` (продолжая `while`). Иначе поставь `pending_retry = True` и сделай `break` без сдвига `offset`.",
+                },
+            ],
+        },
+        {
+            "id": "m9-l7-kubernetes-deployment-probes",
+            "order": 7,
+            "title": "Kubernetes Deployment: Probes, Non-Root Security и бюджет CPU/Memory",
+            "lesson_type": "python",
+            "xp": 150,
+            "estimated_minutes": 18,
+            "difficulty": "intermediate",
+            "theory_markdown": """### Продакшн-деплой AI-сервиса в Kubernetes без даунтайма и OOMKilled
+
+Переезд из локального Docker Compose в **Kubernetes (`Deployment`)** без жёстких инвариантов заканчивается падением пода под нагрузкой. Пять правил production-манифеста:
+
+1. **Высокая доступность (`replicas >= 2` + `RollingUpdate`):** одна реплика означает даунтайм при любом рестарте узла. А если в `strategy` указан `Recreate` или `maxUnavailable` оставляет `0` живых подов (`replicas - maxUnavailable < 1`), выкатка релиза уронит трафик в ноль.
+2. **`readinessProbe` vs `livenessProbe`:**
+   - **`readinessProbe`** говорит Service/Ingress, готов ли под принимать трафик (например, пока LLM-воркер грузит эмбеддер 20 секунд, трафик на него слать нельзя!).
+   - **`livenessProbe`** перезапускает зависший контейнер (deadlock).
+3. **`securityContext.runAsNonRoot: true`:** запрет старта от UID 0 на уровне пода или каждого контейнера.
+4. **Ресурсный контракт (`requests <= limits`):** CPU измеряется в **millicores** (`"250m"`, `"0.5"` = `500m`, `"2"` = `2000m`), память — в бинарных единицах (`"512Mi"`, `"2Gi"` = `2048Mi`, `"1024Ki"` = `1Mi`). Если `requests > limits`, Kubernetes API отклонит манифест!
+""",
+            "worked_example_markdown": """### Мини-пример: аудит манифеста и расчёт кластерного бюджета
+
+Пусть в `audit_k8s_deployment(manifest)` передан `Deployment` с `replicas: 3`, `strategy: {"type": "RollingUpdate", "rollingUpdate": {"maxUnavailable": "25%"}}` и одним контейнером:
+- `requests: {"cpu": "500m", "memory": "512Mi"}`
+- `limits: {"cpu": "1.5", "memory": "2Gi"}`
+- Заданы `readinessProbe`, `livenessProbe` и `securityContext: {"runAsNonRoot": True}`.
+
+**Пошаговая проверка:**
+1. `kind == "Deployment"` и `replicas = 3 >= 2` — ОК.
+2. Доступность при `RollingUpdate`: `maxUnavailable = "25%"` → `math.floor(3 * 25 / 100) = 0` недоступных подов (`3 - 0 = 3 >= 1`) — ОК! (А при `"100%"` было бы `floor(3) = 3` → `3 - 3 = 0 < 1` → `"ZERO_AVAILABILITY_ROLLOUT"`).
+3. Перевод единиц контейнера:
+   - CPU: `"500m"` → `500`, `"1.5"` → `1500` (`500 <= 1500`).
+   - Память: `"512Mi"` → `512.0`, `"2Gi"` → `2048.0` (`512.0 <= 2048.0`).
+4. Бюджет на весь `Deployment` (`replicas = 3`):
+   - `total_cpu_requests_m = 3 * 500 = 1500`, `total_cpu_limits_m = 3 * 1500 = 4500`
+   - `total_memory_requests_mib = 3 * 512.0 = 1536.0`, `total_memory_limits_mib = 3 * 2048.0 = 6144.0`
+   - `valid = True`, `violations = []`.
+""",
+            "official_docs": {
+                "title": "Kubernetes Docs: Liveness/Readiness Probes & Resource Management",
+                "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/",
+                "signature": "audit_k8s_deployment(manifest: dict | str) -> {'valid': bool, 'violations': list[str], 'budget': dict}",
+                "ru_explanation": "Kube-scheduler размещает поды на нодах по сумме requests, а cgroups/OOM-killer ограничивает контейнер по limits.",
+            },
+            "notebook_prompt": {
+                "note_number": "M9-07",
+                "title": "K8s Deployment Probes & CPU/Memory Budget",
+                "what_to_draw": "Нарисуй Pod в K8s: слева два переключателя — `readinessProbe` (включает/выключает трафик из Service) и `livenessProbe` (перезапускает контейнер в kubelet); справа шкалу `requests <= usage <= limits (CPU throttle / OOMKilled)`.",
+                "why_it_matters": "Путаница между readiness и liveness probe — причина №1 каскадных рестартов AI-сервисов под пиковой нагрузкой.",
+            },
+            "interview_trap": {
+                "question": "Что случится с AI-сервисом под высокой нагрузкой, если в `livenessProbe` проверять тяжёлый запрос к БД или LLM с коротким таймаутом?",
+                "ideal_answer": "При скачке латентности БД/LLM `livenessProbe` начнёт таймаутить, и kubelet убьёт и перезапустит все поды одновременно (каскадный отказ!). Внешние зависимости и готовность принимать трафик проверяют в `readinessProbe`, а `livenessProbe` должна быть максимально лёгкой локальной проверкой живости процесса.",
+            },
+            "task_markdown": """Реализуй парсеры ресурсов Kubernetes и аудитор `Deployment`-манифестов (на чистом Python stdlib — словари и `json`, без `pyyaml`!) в `solution.py`:
+
+1. `parse_cpu_millicores(value: str | int | float) -> int`:
+   - Строка с суффиксом `"m"` (например, `"250m"`) -> целое число милликор (`250`).
+   - Число или строка без `"m"` (`"0.5"`, `0.5`, `"2"`, `2`) -> `int(round(float(val) * 1000))`.
+   - Если передан `bool`, пустая строка, нечисловое значение или результат `<= 0` -> выброси `ValueError`.
+
+2. `parse_memory_mib(value: str | int | float) -> float`:
+   - Поддержи суффиксы `"Ki"` (`/ 1024.0`), `"Mi"` (`* 1.0`), `"Gi"` (`* 1024.0`).
+   - Если суффикс неизвестен, передан `bool` или результат `<= 0` -> выброси `ValueError`.
+
+3. `audit_k8s_deployment(manifest: dict | str) -> dict`:
+   - Если `manifest` — JSON-строка (`str`), распарси через `json.loads` (невалидный JSON -> `ValueError`).
+   - Проверь правила и собери список кодов нарушений `violations` (без дубликатов, в порядке проверки):
+     - `"NOT_DEPLOYMENT"`: `manifest.get("kind") != "Deployment"`.
+     - `"SINGLE_REPLICA"`: `replicas = int(spec.get("replicas", 1))` строго меньше `2`.
+     - `"ZERO_AVAILABILITY_ROLLOUT"`: `spec.strategy.type` (по умолчанию `"RollingUpdate"`) не равен `"RollingUpdate"`, ЛИБО `maxUnavailable` (по умолчанию `"25%"`; для процентов используй `math.floor(replicas * pct / 100.0)`, для `int` — само число) даёт `max(0, replicas) - unavail_pods < 1` или `unavail_pods < 0`.
+     - `"MISSING_NON_ROOT"`: список `containers` в `spec.template.spec` пуст, ЛИБО хотя бы один контейнер явно ставит `securityContext.runAsNonRoot == False`, ЛИБО `runAsNonRoot == True` не задан ни на уровне пода (`spec.template.spec.securityContext`), ни у **каждого** контейнера.
+     - `"MISSING_PROBES"`: `containers` пуст, ЛИБО хотя бы у одного контейнера отсутствует непустой `readinessProbe` или `livenessProbe`.
+     - `"INVALID_RESOURCES"`: `containers` пуст, ЛИБО у любого контейнера не заданы/не парсятся `resources.requests.{cpu,memory}` и `resources.limits.{cpu,memory}`, ЛИБО `request_cpu > limit_cpu`, ЛИБО `request_mem > limit_mem`.
+   - Посчитай суммарный бюджет по валидно распарсенным контейнерам, умноженный на `max(0, replicas)`:
+     `budget = {"replicas": replicas, "total_cpu_requests_m": int, "total_cpu_limits_m": int, "total_memory_requests_mib": round(float, 2), "total_memory_limits_mib": round(float, 2)}`.
+   - Верни `{"valid": len(violations) == 0, "violations": violations, "budget": budget}`.
+""",
+            "starter_code": """from __future__ import annotations
+
+import json
+import math
+
+
+def parse_cpu_millicores(value: str | int | float) -> int:
+    # Шаг 1: Отклони bool; разбери суффикс "m" или умножь ядра на 1000; проверь результат > 0
+    raise NotImplementedError
+
+
+def parse_memory_mib(value: str | int | float) -> float:
+    # Шаг 1: Поддержи суффиксы Ki (/1024), Mi (*1), Gi (*1024) и проверь результат > 0
+    raise NotImplementedError
+
+
+def audit_k8s_deployment(manifest: dict | str) -> dict:
+    # Шаг 1: Если manifest — строка, распарси через json.loads
+    # Шаг 2: Проверь NOT_DEPLOYMENT, SINGLE_REPLICA, ZERO_AVAILABILITY_ROLLOUT, MISSING_NON_ROOT, MISSING_PROBES, INVALID_RESOURCES
+    # Шаг 3: Посчитай кластерный бюджет CPU (m) и Memory (MiB) на все реплики и верни {"valid", "violations", "budget"}
+    raise NotImplementedError
+""",
+            "reference_solution": """from __future__ import annotations
+
+import json
+import math
+
+
+def parse_cpu_millicores(value: str | int | float) -> int:
+    if isinstance(value, bool):
+        raise ValueError("CPU value cannot be bool")
+    raw = str(value).strip()
+    if not raw:
+        raise ValueError("Empty CPU value")
+    if raw.endswith("m"):
+        num = float(raw[:-1])
+        if not num.is_integer():
+            millicores = int(round(num))
+        else:
+            millicores = int(num)
+    else:
+        millicores = int(round(float(raw) * 1000))
+    if millicores <= 0:
+        raise ValueError("CPU millicores must be > 0")
+    return millicores
+
+
+def parse_memory_mib(value: str | int | float) -> float:
+    if isinstance(value, bool):
+        raise ValueError("Memory value cannot be bool")
+    raw = str(value).strip()
+    factors = {"Ki": 1.0 / 1024.0, "Mi": 1.0, "Gi": 1024.0}
+    for suffix, factor in factors.items():
+        if raw.endswith(suffix):
+            amount = float(raw[: -len(suffix)]) * factor
+            if amount <= 0:
+                raise ValueError("Memory MiB must be > 0")
+            return amount
+    raise ValueError(f"Unsupported memory unit: {value}")
+
+
+def audit_k8s_deployment(manifest: dict | str) -> dict:
+    if isinstance(manifest, str):
+        data = json.loads(manifest)
+        if not isinstance(data, dict):
+            raise ValueError("Manifest JSON must be an object")
+    elif isinstance(manifest, dict):
+        data = manifest
+    else:
+        raise ValueError("Manifest must be dict or JSON str")
+
+    violations: list[str] = []
+    if data.get("kind") != "Deployment":
+        violations.append("NOT_DEPLOYMENT")
+
+    spec = data.get("spec") if isinstance(data.get("spec"), dict) else {}
+    replicas = int(spec.get("replicas", 1))
+    if replicas < 2:
+        violations.append("SINGLE_REPLICA")
+
+    strategy = spec.get("strategy") if isinstance(spec.get("strategy"), dict) else {}
+    stype = strategy.get("type", "RollingUpdate")
+    rolling = strategy.get("rollingUpdate") if isinstance(strategy.get("rollingUpdate"), dict) else {}
+    raw_unavail = rolling.get("maxUnavailable", "25%")
+
+    zero_avail = False
+    if stype != "RollingUpdate":
+        zero_avail = True
+    else:
+        try:
+            if isinstance(raw_unavail, str) and raw_unavail.strip().endswith("%"):
+                pct = float(raw_unavail.strip()[:-1])
+                unavail_pods = math.floor(max(0, replicas) * pct / 100.0)
+            else:
+                if isinstance(raw_unavail, bool):
+                    raise ValueError("bool maxUnavailable")
+                unavail_pods = int(raw_unavail)
+            if unavail_pods < 0 or (max(0, replicas) - unavail_pods) < 1:
+                zero_avail = True
+        except (TypeError, ValueError):
+            zero_avail = True
+
+    if zero_avail:
+        violations.append("ZERO_AVAILABILITY_ROLLOUT")
+
+    tmpl = spec.get("template") if isinstance(spec.get("template"), dict) else {}
+    pod_spec = tmpl.get("spec") if isinstance(tmpl.get("spec"), dict) else {}
+    containers = pod_spec.get("containers") if isinstance(pod_spec.get("containers"), list) else []
+
+    pod_sec = pod_spec.get("securityContext") if isinstance(pod_spec.get("securityContext"), dict) else {}
+    pod_non_root = pod_sec.get("runAsNonRoot") is True
+
+    if not containers:
+        violations.extend(["MISSING_NON_ROOT", "MISSING_PROBES", "INVALID_RESOURCES"])
+    else:
+        any_explicit_root = any(
+            isinstance(c.get("securityContext"), dict) and c["securityContext"].get("runAsNonRoot") is False
+            for c in containers
+        )
+        all_containers_non_root = all(
+            isinstance(c.get("securityContext"), dict) and c["securityContext"].get("runAsNonRoot") is True
+            for c in containers
+        )
+        if any_explicit_root or not (pod_non_root or all_containers_non_root):
+            violations.append("MISSING_NON_ROOT")
+
+        if any(not c.get("readinessProbe") or not c.get("livenessProbe") for c in containers):
+            violations.append("MISSING_PROBES")
+
+    pod_req_cpu = 0
+    pod_lim_cpu = 0
+    pod_req_mem = 0.0
+    pod_lim_mem = 0.0
+    invalid_res = False
+
+    for c in containers:
+        res = c.get("resources") if isinstance(c.get("resources"), dict) else {}
+        reqs = res.get("requests") if isinstance(res.get("requests"), dict) else {}
+        lims = res.get("limits") if isinstance(res.get("limits"), dict) else {}
+        try:
+            rc = parse_cpu_millicores(reqs["cpu"])
+            lc = parse_cpu_millicores(lims["cpu"])
+            rm = parse_memory_mib(reqs["memory"])
+            lm = parse_memory_mib(lims["memory"])
+            if rc > lc or rm > lm:
+                invalid_res = True
+            pod_req_cpu += rc
+            pod_lim_cpu += lc
+            pod_req_mem += rm
+            pod_lim_mem += lm
+        except (KeyError, TypeError, ValueError):
+            invalid_res = True
+
+    if containers and invalid_res:
+        violations.append("INVALID_RESOURCES")
+
+    eff_replicas = max(0, replicas)
+    budget = {
+        "replicas": replicas,
+        "total_cpu_requests_m": eff_replicas * pod_req_cpu,
+        "total_cpu_limits_m": eff_replicas * pod_lim_cpu,
+        "total_memory_requests_mib": round(eff_replicas * pod_req_mem, 2),
+        "total_memory_limits_mib": round(eff_replicas * pod_lim_mem, 2),
+    }
+    return {
+        "valid": len(violations) == 0,
+        "violations": violations,
+        "budget": budget,
+    }
+""",
+            "test_code": """import json
+import pytest
+from solution import audit_k8s_deployment, parse_cpu_millicores, parse_memory_mib
+
+
+def _valid_deployment() -> dict:
+    return {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": "nexus-rag-api"},
+        "spec": {
+            "replicas": 3,
+            "strategy": {
+                "type": "RollingUpdate",
+                "rollingUpdate": {"maxUnavailable": "25%", "maxSurge": 1},
+            },
+            "template": {
+                "spec": {
+                    "securityContext": {"runAsNonRoot": True},
+                    "containers": [
+                        {
+                            "name": "api",
+                            "image": "nexus/api:1.4.0",
+                            "readinessProbe": {"httpGet": {"path": "/ready", "port": 8000}},
+                            "livenessProbe": {"httpGet": {"path": "/healthz", "port": 8000}},
+                            "resources": {
+                                "requests": {"cpu": "500m", "memory": "512Mi"},
+                                "limits": {"cpu": "1.5", "memory": "2Gi"},
+                            },
+                        }
+                    ],
+                }
+            },
+        },
+    }
+
+
+def test_unit_parsers():
+    assert parse_cpu_millicores("250m") == 250
+    assert parse_cpu_millicores("0.5") == 500
+    assert parse_cpu_millicores(2) == 2000
+    assert parse_memory_mib("512Mi") == pytest.approx(512.0)
+    assert parse_memory_mib("2Gi") == pytest.approx(2048.0)
+    assert parse_memory_mib("2048Ki") == pytest.approx(2.0)
+
+    with pytest.raises(ValueError):
+        parse_cpu_millicores("0m")
+    with pytest.raises(ValueError):
+        parse_memory_mib("500MB")
+
+
+def test_valid_deployment_dict_and_json_budget():
+    res = audit_k8s_deployment(json.dumps(_valid_deployment()))
+    assert res["valid"] is True
+    assert res["violations"] == []
+    assert res["budget"] == {
+        "replicas": 3,
+        "total_cpu_requests_m": 1500,
+        "total_cpu_limits_m": 4500,
+        "total_memory_requests_mib": 1536.0,
+        "total_memory_limits_mib": 6144.0,
+    }
+
+
+def test_catches_probes_nonroot_replicas_and_rollout_errors():
+    bad = _valid_deployment()
+    bad["spec"]["replicas"] = 1
+    bad["spec"]["strategy"] = {"type": "Recreate"}
+    del bad["spec"]["template"]["spec"]["securityContext"]
+    del bad["spec"]["template"]["spec"]["containers"][0]["readinessProbe"]
+    bad["spec"]["template"]["spec"]["containers"][0]["resources"]["requests"]["cpu"] = "2000m"  # > 1.5 cores limit
+
+    res = audit_k8s_deployment(bad)
+    assert res["valid"] is False
+    assert set(res["violations"]) == {
+        "SINGLE_REPLICA",
+        "ZERO_AVAILABILITY_ROLLOUT",
+        "MISSING_NON_ROOT",
+        "MISSING_PROBES",
+        "INVALID_RESOURCES",
+    }
+
+
+def test_max_unavailable_100_percent_flagged():
+    bad = _valid_deployment()
+    bad["spec"]["replicas"] = 2
+    bad["spec"]["strategy"]["rollingUpdate"]["maxUnavailable"] = "100%"
+    res = audit_k8s_deployment(bad)
+    assert res["valid"] is False
+    assert "ZERO_AVAILABILITY_ROLLOUT" in res["violations"]
+""",
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Перевод CPU и памяти в единые единицы",
+                    "content": "Приводи все CPU к millicores (`'0.5' -> 500`, `'250m' -> 250`), а память — к `MiB` (`'2Gi' -> 2048.0`, `'1024Ki' -> 1.0`), чтобы корректно сравнивать `requests <= limits`.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "Доступность при RollingUpdate",
+                    "content": "Для процентного `maxUnavailable` считай `unavail = math.floor(replicas * pct / 100.0)`. Если `strategy.type != 'RollingUpdate'` или `replicas - unavail < 1`, добавь `'ZERO_AVAILABILITY_ROLLOUT'`.",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Наследование runAsNonRoot",
+                    "content": "`runAsNonRoot: True` на уровне `pod_spec.securityContext` защищает все контейнеры пода, если ни один контейнер явно не переопределил `runAsNonRoot: False`.",
                 },
             ],
         },

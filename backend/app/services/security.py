@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 
 from fastapi import Request
 
-from .. import db
+from ..db.engine import DEFAULT_OWNER_ID
 from . import audit
 
 SESSION_COOKIE_NAME = "forge_session"
@@ -59,6 +59,24 @@ def verify_owner_password(candidate: str, salt: bytes) -> bool:
     return hmac.compare_digest(h_candidate, h_expected)
 
 
+def hash_user_password(password: str) -> tuple[str, str]:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 310_000)
+    return digest.hex(), salt.hex()
+
+
+def verify_user_password(candidate: str, password_hash: str, password_salt: str) -> bool:
+    if not candidate or not password_hash or not password_salt:
+        return False
+    try:
+        salt = bytes.fromhex(password_salt)
+        expected = bytes.fromhex(password_hash)
+    except ValueError:
+        return False
+    actual = hashlib.pbkdf2_hmac("sha256", candidate.encode("utf-8"), salt, 310_000)
+    return hmac.compare_digest(actual, expected)
+
+
 def _b64u_encode(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
@@ -68,7 +86,13 @@ def _b64u_decode(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + pad)
 
 
-def create_session(conn: sqlite3.Connection, client_ip: str, user_agent: str) -> str:
+def create_session(
+    conn: sqlite3.Connection,
+    client_ip: str,
+    user_agent: str,
+    *,
+    user_id: str = DEFAULT_OWNER_ID,
+) -> str:
     secret = audit.get_signing_secret(conn)
     now = datetime.now(timezone.utc)
     expires = now + timedelta(seconds=SESSION_TTL_SECONDS)
@@ -81,19 +105,25 @@ def create_session(conn: sqlite3.Connection, client_ip: str, user_agent: str) ->
     ip_hash = audit.hash_actor_ip(secret, client_ip)
     conn.execute(
         """
-        INSERT INTO active_sessions (sid, created_at, expires_at, ip_hash, user_agent)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO active_sessions (sid, user_id, created_at, expires_at, ip_hash, user_agent)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (sid, now_iso, expires_iso, ip_hash, (user_agent or "")[:120]),
+        (sid, user_id, now_iso, expires_iso, ip_hash, (user_agent or "")[:120]),
     )
 
-    payload = json.dumps({"sid": sid, "exp": int(expires.timestamp())}, separators=(",", ":")).encode("utf-8")
+    payload = json.dumps(
+        {"sid": sid, "uid": user_id, "exp": int(expires.timestamp())},
+        separators=(",", ":"),
+    ).encode("utf-8")
     payload_b64 = _b64u_encode(payload)
     sig = hmac.new(secret, payload_b64.encode("ascii"), hashlib.sha256).digest()
     return f"{payload_b64}.{_b64u_encode(sig)}"
 
 
-def verify_session(conn: sqlite3.Connection, cookie_val: str | None) -> str | None:
+def verify_session_context(
+    conn: sqlite3.Connection,
+    cookie_val: str | None,
+) -> tuple[str, str] | None:
     if not cookie_val or "." not in cookie_val:
         return None
     parts = cookie_val.split(".", 1)
@@ -119,7 +149,7 @@ def verify_session(conn: sqlite3.Connection, cookie_val: str | None) -> str | No
         return None
 
     row = conn.execute(
-        "SELECT sid, expires_at FROM active_sessions WHERE sid = ?", (sid,)
+        "SELECT sid, user_id, expires_at FROM active_sessions WHERE sid = ?", (sid,)
     ).fetchone()
     if row is None:
         return None
@@ -134,7 +164,13 @@ def verify_session(conn: sqlite3.Connection, cookie_val: str | None) -> str | No
     except ValueError:
         return None
 
-    return sid
+    user_id = str(row["user_id"] or DEFAULT_OWNER_ID)
+    return sid, user_id
+
+
+def verify_session(conn: sqlite3.Connection, cookie_val: str | None) -> str | None:
+    ctx = verify_session_context(conn, cookie_val)
+    return ctx[0] if ctx is not None else None
 
 
 def revoke_session(conn: sqlite3.Connection, sid: str) -> None:

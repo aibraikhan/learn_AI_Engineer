@@ -1,30 +1,32 @@
-"""Module 9: Production Hybrid RAG & pgvector."""
+"""Module 11: Production Hybrid RAG, pgvector & Qdrant Payload Filters."""
 
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m9-hybrid-rag",
-    "order": 9,
-    "code": "M9",
-    "title": "Production Hybrid RAG и pgvector",
-    "subtitle": "Markdown-чанкинг, Cosine Vector Search, Reciprocal Rank Fusion (RRF), Reranking и верификация цитат",
-    "grade_unlocked": "L8: LLM Systems Engineer",
+    "id": "m11-hybrid-rag",
+    "order": 11,
+    "code": "M11",
+    "tier": "middle",
+    "title": "Production Hybrid RAG, pgvector и Qdrant-фильтры",
+    "subtitle": "Markdown-чанкинг, Cosine Vector Search, RRF, Reranking, верификация цитат, Qdrant Pre-Filtering и табличный RAG",
+    "grade_unlocked": "L6: Middle: LLM & Hybrid RAG",
     "skills": [
         "Markdown-Aware Semantic Chunking",
         "Cosine Similarity & pgvector <=>",
         "BM25-Lite + Dense Reciprocal Rank Fusion",
         "Cross-Encoder Reranking & Deduplication",
         "Grounded RAG Prompting & Citation Verifier",
+        "Qdrant Payload Pre-Filtering & Markdown Table RAG",
     ],
     "ai_setup_required": "optional_gemini_or_gguf",
     "boss": {
-        "id": "boss-m9",
+        "id": "boss-m11",
         "title": "NexusAI Hybrid RAG Retriever & Citation Engine",
         "workspace_dir": "student_workspace/nexus_ai/stage_7_rag",
         "xp_reward": 300,
         "deliverables": ["chunker.py", "hybrid_search.py"],
         "description_markdown": (
-            "## Босс-проект Stage 7: NexusAI Hybrid RAG Engine\n\n"
+            "## Босс-проект M11 (Stage 7): NexusAI Hybrid RAG Engine\n\n"
             "Реализуйте полный RAG-движок для **NexusAI** в `student_workspace/nexus_ai/stage_7_rag/`:\n\n"
             "1. **`chunker.py`**:\n"
             "   - `chunk_markdown(text, doc_id, chunk_size=300, overlap=50)`: семантический чанкер, сохраняющий иерархию заголовков (`section`) и `chunk_id`.\n"
@@ -113,7 +115,7 @@ def test_grounded_context_and_citation_verifier():
     },
     "lessons": [
         {
-            "id": "m9-l1-markdown-chunker",
+            "id": "m11-l1-markdown-chunker",
             "order": 1,
             "title": "Markdown-Aware Semantic Chunker с метаданными секций",
             "lesson_type": "python",
@@ -153,7 +155,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "Привязка каждого чанка к `doc_id` и `section` позволяет позже делать citation-ссылки и фильтровать поиск по разделам.",
             },
             "notebook_prompt": {
-                "note_number": "M9-01",
+                "note_number": "M11-01",
                 "title": "Markdown-Aware Chunking",
                 "what_to_draw": "Дерево Markdown (# -> ## -> ###) и превращение веток в чанки с полями {chunk_id, doc_id, section, text} без смешивания секций.",
                 "why_it_matters": "Качество retrieval на 70% определяется качеством чанкинга: мусор на входе даёт мусор на выходе даже с лучшей LLM.",
@@ -313,7 +315,7 @@ def test_grounded_context_and_citation_verifier():
             ],
         },
         {
-            "id": "m9-l2-vector-cosine-pgvector",
+            "id": "m11-l2-vector-cosine-pgvector",
             "order": 2,
             "title": "Dense Vector Math: Cosine Similarity и pgvector <=>",
             "lesson_type": "python",
@@ -347,7 +349,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "В pgvector индекс `vector_cosine_ops` ускоряет именно оператор `<=>` (меньше = ближе), а `1 - distance` переводит его в привычную схожесть от -1 до 1.",
             },
             "notebook_prompt": {
-                "note_number": "M9-02",
+                "note_number": "M11-02",
                 "title": "Cosine Similarity & pgvector <=>",
                 "what_to_draw": "Два вектора под углом theta, формулу dot/(||a||*||b||) и шкалу pgvector distance: 0.0 (идентично) -> 1.0 (ортогонально) -> 2.0 (противоположно).",
                 "why_it_matters": "Классический вопрос на собеседовании: разница между cosine similarity, dot product и L2 distance.",
@@ -461,7 +463,7 @@ def test_grounded_context_and_citation_verifier():
             ],
         },
         {
-            "id": "m9-l3-reciprocal-rank-fusion",
+            "id": "m11-l3-reciprocal-rank-fusion",
             "order": 3,
             "title": "Hybrid Search: Sparse + Dense и Reciprocal Rank Fusion (RRF)",
             "lesson_type": "python",
@@ -497,7 +499,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "RRF использует только порядковые ранги (1, 2, 3...), поэтому не нужно нормализовать косинусную близость [0..1] с неограниченным BM25 score.",
             },
             "notebook_prompt": {
-                "note_number": "M9-03",
+                "note_number": "M11-03",
                 "title": "Reciprocal Rank Fusion (RRF)",
                 "what_to_draw": "Два списка [Dense Rank] и [BM25 Rank] -> Формула 1/(60+rank) -> Объединённый Top-K рейтинг.",
                 "why_it_matters": "Гибридный поиск с RRF в среднем поднимает recall@5 на 15–25% по сравнению с чистым vector search.",
@@ -620,7 +622,7 @@ def test_grounded_context_and_citation_verifier():
             ],
         },
         {
-            "id": "m9-l4-rerank-dedup",
+            "id": "m11-l4-rerank-dedup",
             "order": 4,
             "title": "Cross-Encoder Reranking, порог релевантности и дедупликация",
             "lesson_type": "python",
@@ -655,7 +657,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "Двухэтапный поиск (Retrieve 20–50 -> Rerank & Deduplicate to Top-5) экономит токены контекста и снижает вероятность отвлечения модели шумом.",
             },
             "notebook_prompt": {
-                "note_number": "M9-04",
+                "note_number": "M11-04",
                 "title": "Two-Stage Retrieval & Dedup",
                 "what_to_draw": "Воронку: Top-50 RRF -> Cross-Encoder Scorer -> Threshold Filter (>= min_score) -> Jaccard Dedup -> Top-5 Clean Context.",
                 "why_it_matters": "Передача дублей или нерелевантного мусора в промпт вызывает эффект 'Lost in the Middle' и увеличивает стоимость.",
@@ -782,7 +784,7 @@ def test_grounded_context_and_citation_verifier():
             ],
         },
         {
-            "id": "m9-l5-grounded-citations",
+            "id": "m11-l5-grounded-citations",
             "order": 5,
             "title": "Grounded RAG Prompt Assembler и Citation Verifier",
             "lesson_type": "python",
@@ -813,7 +815,7 @@ def test_grounded_context_and_citation_verifier():
                 "ru_explanation": "Детерминированная проверка цитат после генерации не даёт пользователю увидеть выдуманные источники и служит сигналом для fallback/retry.",
             },
             "notebook_prompt": {
-                "note_number": "M9-05",
+                "note_number": "M11-05",
                 "title": "Grounded Prompt & Citation Verifier",
                 "what_to_draw": "Поток: Top-K Chunks -> Prompt [id] blocks -> LLM Answer -> Regex [id] Extractor -> Diff vs allowed_ids -> [Pass | Block Hallucination].",
                 "why_it_matters": "В корпоративном AI (legal, fintech, medical) непроверенная ссылка хуже, чем честный отказ.",
@@ -822,7 +824,7 @@ def test_grounded_context_and_citation_verifier():
                 "question": "Если модель поставила валидный `[doc1]`, гарантирует ли это 100% правдивость текста перед ссылкой?",
                 "ideal_answer": (
                     "Нет! Regex-верификатор проверяет только существование ID источника (отсутствие выдуманных ссылок). "
-                    "Семантическую верность (faithfulness) проверяют отдельным LLM-as-a-Judge или NLI-классификатором (тема M10)."
+                    "Семантическую верность (faithfulness) проверяют отдельным LLM-as-a-Judge или NLI-классификатором (тема M12)."
                 ),
             },
             "task_markdown": (
@@ -936,6 +938,261 @@ def test_grounded_context_and_citation_verifier():
                 {"level": 1, "penalty_pct": 15, "title": "Бюджет контекста", "content": "Учитывайте разделитель `'\\n\\n'` (+2 символа), когда проверяете `used_chars + sep + len(block) <= max_context_chars`."},
                 {"level": 2, "penalty_pct": 30, "title": "Регулярка для цитат", "content": "`re.findall(r'\\[([A-Za-z0-9_.:-]+)\\]', answer)` вернёт список всех ID внутри квадратных скобок."},
                 {"level": 3, "penalty_pct": 50, "title": "Условие grounded", "content": "Ответ считается grounded только если `hallucinated` пуст и при этом есть хотя бы одна валидная цитата ИЛИ явный отказ (`I don't know` / `не знаю`)."},
+            ],
+        },
+        {
+            "id": "m11-l6-qdrant-payload-filters-tables",
+            "order": 6,
+            "title": "Qdrant Payload Pre-Filtering и табличный RAG без потери заголовков",
+            "lesson_type": "python",
+            "xp": 160,
+            "estimated_minutes": 20,
+            "difficulty": "advanced",
+            "theory_markdown": (
+                "### 20/80: Две главные боли корпоративного RAG — Мультитенантность и Таблицы\n\n"
+                "В реальном продакшне (финтех, маркетплейсы, внутренние базы знаний) чистый векторный поиск ломается в двух местах:\n\n"
+                "1. **Post-Filtering Starvation (почему Qdrant фильтрует ДО top-k):** если сначала взять глобальный `top_k=5` по всей коллекции, а потом отфильтровать по `tenant_id == 'kaspi'` или `year >= 2025`, то клиент с малой долей документов получит **0 результатов** (все 5 слотов займёт крупный тенант!). "
+                "В **Qdrant** используется **Payload Pre-Filtering** (Filterable HNSW) с булевыми клаузами `must` (AND), `should` (OR) и `must_not` (NOT) по точному `match` и числовому `range` (`gte`/`lte`) **до** ранжирования векторов.\n"
+                "2. **Потеря шапки в таблицах (`chunk_markdown_table`):** обычный текстовый чанкер отрезает первую строку Markdown-таблицы (`| Тариф | Лимит | Цена |`) от 25-й строки (`| Pro | 100 RPS | $49 |`). Без названий колонок строка `Pro | 100 | 49` превращается в бессмысленный набор цифр. "
+                "Правильный паттерн — превращать каждую строку таблицы в самодостаточный чанк `'Тариф: Pro | Лимит: 100 RPS | Цена: $49'`."
+            ),
+            "worked_example_markdown": (
+                "**1. Разбор `chunk_markdown_table(md_table, doc_id='pricing')`:**\n"
+                "```markdown\n"
+                "| Plan | RPS | Price |\n"
+                "| :--- | :---: | ---: |\n"
+                "| Free | 5 | $0 |\n"
+                "| Pro | 100 | $49 |\n"
+                "```\n"
+                "- Шапка `['Plan', 'RPS', 'Price']`, строка-разделитель `| :--- | :---: | ---: |` валидируется и пропускается.\n"
+                "- Строка 0 превращается в самодостаточный чанк:\n"
+                "  `{'id': 'pricing#row-0', 'doc_id': 'pricing', 'row_index': 0, 'text': 'Plan: Free | RPS: 5 | Price: $0', 'payload': {'Plan': 'Free', 'RPS': '5', 'Price': '$0'}}`.\n\n"
+                "**2. Разбор `qdrant_filtered_search` (Pre-Filtering):**\n"
+                "- Запрос: `must=[{'key': 'tenant', 'match': {'value': 'acme'}}, {'key': 'year', 'range': {'gte': 2025, 'lte': 2026}}]`, `must_not=[{'key': 'archived', 'match': {'value': True}}]`, `should=[{'key': 'tier', 'match': {'value': 'gold'}}, {'key': 'tier', 'match': {'value': 'silver'}}]`.\n"
+                "- Сначала отсекаются точки чужих тенантов, архивные и старые года, и **только среди прошедших фильтр** считается `cosine_similarity` и берётся `top_k`!"
+            ),
+            "official_docs": {
+                "title": "Qdrant Docs — Payload Filtering Clauses (must / should / must_not)",
+                "url": "https://qdrant.tech/documentation/concepts/filtering/",
+                "signature": "Filter(must=[FieldCondition(key=..., match=MatchValue(...), range=Range(gte=..., lte=...))])",
+                "ru_explanation": "В Qdrant клауза `must` требует выполнения всех условий, `must_not` исключает совпадения, а непустой `should` требует выполнения хотя бы одного условия.",
+            },
+            "notebook_prompt": {
+                "note_number": "M11-06",
+                "title": "Qdrant Pre-Filtering & Header-Injected Table Chunks",
+                "what_to_draw": "Слева: Таблица -> каждая строка склеена с Header (`Col: Val | Col: Val`). Справа: воронка Qdrant `All Points -> Pre-Filter (must & should & !must_not) -> Cosine Top-K` (и перечёркнутый антипаттерн Post-Filter).",
+                "why_it_matters": "Обеспечивает строгую изоляцию данных между клиентами (ACL / Multi-tenancy) без просадки recall и точные ответы по финансовым/тарифным таблицам.",
+            },
+            "interview_trap": {
+                "question": "Почему наивный `Post-Filtering` (сначала ANN Top-10 по всему индексу, потом `WHERE tenant_id = X`) опасен в multi-tenant RAG?",
+                "ideal_answer": (
+                    "Если у тенанта `X` всего 50 чанков из 1 000 000 в общем индексе, в глобальный Top-10 почти наверняка попадут только документы крупных тенантов. "
+                    "После `WHERE tenant_id = X` останется пустой список, хотя релевантные документы у тенанта `X` есть. Нужен Pre-Filtering / Filterable HNSW."
+                ),
+            },
+            "task_markdown": (
+                "Реализуйте табличный чанкер и Qdrant-фильтрацию:\n\n"
+                "1. `chunk_markdown_table(md_table: str, doc_id: str) -> list[dict]`:\n"
+                "   - Если `md_table` пуст или состоит только из пробелов — верните `[]`.\n"
+                "   - Соберите непустые строки; каждая строка таблицы разбирается снятием крайних `|` и разбиением по `|` с `.strip()` ячеек.\n"
+                "   - Минимум 2 строки: индекс `0` — заголовки колонок (непустой список), индекс `1` — разделитель, где количество ячеек равно числу заголовков и каждая ячейка соответствует `r'^:?-+:?$'` (иначе `ValueError`).\n"
+                "   - Для каждой строки данных (начиная с индекса `2`, нумерация `row_index = 0, 1, ...`): если число ячеек `!= len(headers)` — `ValueError`. "
+                "Сформируйте `text = ' | '.join(f'{h}: {v}' for h, v in zip(headers, cells))` и верните список словарей:\n"
+                "     `{'id': f'{doc_id}#row-{row_index}', 'doc_id': doc_id, 'row_index': row_index, 'text': text, 'payload': dict(zip(headers, cells))}`.\n\n"
+                "2. `matches_qdrant_filter(payload: dict, query_filter: dict | None) -> bool`:\n"
+                "   - Если `query_filter` пуст или `None` — `True`.\n"
+                "   - Поддержите условия двух типов:\n"
+                "     - `{'key': k, 'match': {'value': val}}`: точное совпадение `payload[k] == val` (внимание: в Python `True == 1`, поэтому `bool` должен совпадать только с `bool`!).\n"
+                "     - `{'key': k, 'range': {'gte': ..., 'lte': ..., 'gt': ..., 'lt': ...}}`: значение `payload.get(k)` должно быть числом (`int`/`float`, но НЕ `bool`) и удовлетворять всем указанным границам.\n"
+                "   - Клаузы в `query_filter`: `'must'` (все `True`), `'must_not'` (ни одно не `True`), `'should'` (если список задан и непуст — хотя бы одно `True`).\n\n"
+                "3. `qdrant_filtered_search(query_vec: list[float], points: list[dict], query_filter: dict | None = None, top_k: int = 5) -> list[dict]`:\n"
+                "   - Проверьте `len(query_vec) > 0` и `top_k >= 1` (иначе `ValueError`).\n"
+                "   - **Сначала** отфильтруйте `points` (`{'id': str, 'vector': list[float], 'payload': dict}`) через `matches_qdrant_filter`.\n"
+                "   - Для прошедших точек вычислите `score = cosine_similarity(query_vec, pt['vector'])` (при несовпадении размерности векторов — `ValueError`, при нулевой норме — `0.0`).\n"
+                "   - Отсортируйте по `(-score, str(pt['id']))` и верните до `top_k` словарей `{'id': pt['id'], 'score': score, 'payload': dict(pt.get('payload') or {})}`."
+            ),
+            "starter_code": (
+                "import math\n"
+                "import re\n\n\n"
+                "def chunk_markdown_table(md_table: str, doc_id: str) -> list[dict]:\n"
+                "    # Шаг 1: если md_table пуст -> []; разбейте непустые строки на ячейки через strip('|').split('|')\n"
+                "    # Шаг 2: проверьте наличие шапки и строки-разделителя r'^:?-+:?$' той же ширины (иначе ValueError)\n"
+                "    # Шаг 3: превратите каждую строку данных в 'Header: Val | ...' с полями id, doc_id, row_index, text, payload\n"
+                "    raise NotImplementedError('Implement chunk_markdown_table')\n\n\n"
+                "def matches_qdrant_filter(payload: dict, query_filter: dict | None) -> bool:\n"
+                "    # Шаг 1: если query_filter пуст -> True; реализуйте проверку одиночного условия match (без склейки bool и int) и range (gte/lte/gt/lt)\n"
+                "    # Шаг 2: проверьте клаузы must (all), must_not (not any) и непустой should (any)\n"
+                "    raise NotImplementedError('Implement matches_qdrant_filter')\n\n\n"
+                "def qdrant_filtered_search(\n"
+                "    query_vec: list[float],\n"
+                "    points: list[dict],\n"
+                "    query_filter: dict | None = None,\n"
+                "    top_k: int = 5,\n"
+                ") -> list[dict]:\n"
+                "    # Шаг 1: проверьте query_vec и top_k >= 1; выполните PRE-FILTERING точек через matches_qdrant_filter\n"
+                "    # Шаг 2: посчитайте cosine similarity для отфильтрованных точек, отсортируйте по (-score, str(id)) и верните [:top_k]\n"
+                "    raise NotImplementedError('Implement qdrant_filtered_search')\n"
+            ),
+            "reference_solution": (
+                "import math\n"
+                "import re\n\n"
+                "_SEP_CELL_RE = re.compile(r'^:?-+:?$')\n\n\n"
+                "def _parse_row(line: str) -> list[str]:\n"
+                "    s = line.strip()\n"
+                "    if s.startswith('|'):\n"
+                "        s = s[1:]\n"
+                "    if s.endswith('|'):\n"
+                "        s = s[:-1]\n"
+                "    return [cell.strip() for cell in s.split('|')]\n\n\n"
+                "def chunk_markdown_table(md_table: str, doc_id: str) -> list[dict]:\n"
+                "    if not md_table or not md_table.strip():\n"
+                "        return []\n"
+                "    lines = [ln.strip() for ln in md_table.splitlines() if ln.strip()]\n"
+                "    if len(lines) < 2:\n"
+                "        raise ValueError('Markdown table must contain header and separator rows')\n\n"
+                "    headers = _parse_row(lines[0])\n"
+                "    sep_cells = _parse_row(lines[1])\n"
+                "    if not headers or any(not h for h in headers):\n"
+                "        raise ValueError('Table headers must be non-empty')\n"
+                "    if len(sep_cells) != len(headers) or not all(_SEP_CELL_RE.match(c) for c in sep_cells):\n"
+                "        raise ValueError('Invalid markdown table separator row')\n\n"
+                "    chunks: list[dict] = []\n"
+                "    for row_idx, raw_line in enumerate(lines[2:]):\n"
+                "        cells = _parse_row(raw_line)\n"
+                "        if len(cells) != len(headers):\n"
+                "            raise ValueError(f'Row {row_idx} column count mismatch')\n"
+                "        text = ' | '.join(f'{h}: {v}' for h, v in zip(headers, cells))\n"
+                "        chunks.append(\n"
+                "            {\n"
+                "                'id': f'{doc_id}#row-{row_idx}',\n"
+                "                'doc_id': doc_id,\n"
+                "                'row_index': row_idx,\n"
+                "                'text': text,\n"
+                "                'payload': dict(zip(headers, cells)),\n"
+                "            }\n"
+                "        )\n"
+                "    return chunks\n\n\n"
+                "def _eval_condition(payload: dict, cond: dict) -> bool:\n"
+                "    key = cond.get('key')\n"
+                "    if 'match' in cond:\n"
+                "        if key not in payload:\n"
+                "            return False\n"
+                "        actual = payload[key]\n"
+                "        expected = cond['match'].get('value')\n"
+                "        if isinstance(actual, bool) != isinstance(expected, bool):\n"
+                "            return False\n"
+                "        return actual == expected\n\n"
+                "    if 'range' in cond:\n"
+                "        actual = payload.get(key)\n"
+                "        if not isinstance(actual, (int, float)) or isinstance(actual, bool):\n"
+                "            return False\n"
+                "        rng = cond['range']\n"
+                "        if 'gte' in rng and actual < rng['gte']:\n"
+                "            return False\n"
+                "        if 'lte' in rng and actual > rng['lte']:\n"
+                "            return False\n"
+                "        if 'gt' in rng and actual <= rng['gt']:\n"
+                "            return False\n"
+                "        if 'lt' in rng and actual >= rng['lt']:\n"
+                "            return False\n"
+                "        return True\n\n"
+                "    raise ValueError(f'Unsupported filter condition: {cond}')\n\n\n"
+                "def matches_qdrant_filter(payload: dict, query_filter: dict | None) -> bool:\n"
+                "    if not query_filter:\n"
+                "        return True\n"
+                "    must = query_filter.get('must') or []\n"
+                "    if not all(_eval_condition(payload, c) for c in must):\n"
+                "        return False\n"
+                "    must_not = query_filter.get('must_not') or []\n"
+                "    if any(_eval_condition(payload, c) for c in must_not):\n"
+                "        return False\n"
+                "    should = query_filter.get('should')\n"
+                "    if should and not any(_eval_condition(payload, c) for c in should):\n"
+                "        return False\n"
+                "    return True\n\n\n"
+                "def _cosine(a: list[float], b: list[float]) -> float:\n"
+                "    if not a or len(a) != len(b):\n"
+                "        raise ValueError('Vector dimension mismatch')\n"
+                "    na = math.sqrt(sum(x * x for x in a))\n"
+                "    nb = math.sqrt(sum(y * y for y in b))\n"
+                "    if na == 0.0 or nb == 0.0:\n"
+                "        return 0.0\n"
+                "    return sum(x * y for x, y in zip(a, b)) / (na * nb)\n\n\n"
+                "def qdrant_filtered_search(\n"
+                "    query_vec: list[float],\n"
+                "    points: list[dict],\n"
+                "    query_filter: dict | None = None,\n"
+                "    top_k: int = 5,\n"
+                ") -> list[dict]:\n"
+                "    if not query_vec or top_k < 1:\n"
+                "        raise ValueError('query_vec must be non-empty and top_k >= 1')\n"
+                "    scored: list[dict] = []\n"
+                "    for pt in points:\n"
+                "        payload = pt.get('payload') or {}\n"
+                "        if not matches_qdrant_filter(payload, query_filter):\n"
+                "            continue\n"
+                "        score = _cosine(query_vec, pt['vector'])\n"
+                "        scored.append({'id': pt['id'], 'score': score, 'payload': dict(payload)})\n"
+                "    scored.sort(key=lambda r: (-r['score'], str(r['id'])))\n"
+                "    return scored[:top_k]\n"
+            ),
+            "test_code": (
+                "import pytest\n"
+                "from solution import chunk_markdown_table, matches_qdrant_filter, qdrant_filtered_search\n\n\n"
+                "def test_chunk_markdown_table_injects_headers_into_every_row():\n"
+                "    md = (\n"
+                "        '| Plan | Max RPS | Monthly Price |\\n'\n"
+                "        '| :--- | :---: | ---: |\\n'\n"
+                "        '| Starter | 10 | $0 |\\n'\n"
+                "        '| Enterprise | 500 | $299 |\\n'\n"
+                "    )\n"
+                "    chunks = chunk_markdown_table(md, doc_id='tariffs')\n"
+                "    assert len(chunks) == 2\n"
+                "    assert chunks[0]['id'] == 'tariffs#row-0'\n"
+                "    assert chunks[0]['text'] == 'Plan: Starter | Max RPS: 10 | Monthly Price: $0'\n"
+                "    assert chunks[1]['text'] == 'Plan: Enterprise | Max RPS: 500 | Monthly Price: $299'\n"
+                "    assert chunks[1]['payload'] == {'Plan': 'Enterprise', 'Max RPS': '500', 'Monthly Price': '$299'}\n\n\n"
+                "def test_chunk_markdown_table_empty_and_malformed():\n"
+                "    assert chunk_markdown_table('   \\n  ', 'd') == []\n"
+                "    with pytest.raises(ValueError):\n"
+                "        chunk_markdown_table('| A | B |\\n| not-a-sep | val |', 'd')\n"
+                "    with pytest.raises(ValueError):\n"
+                "        chunk_markdown_table('| A | B |\\n| --- | --- |\\n| only_one_col |', 'd')\n\n\n"
+                "def test_qdrant_pre_filtering_prevents_post_filter_starvation():\n"
+                "    # 3 exact-match vectors belong to tenant 'other', only 1 slightly lower vector belongs to 'kaspi'\n"
+                "    points = [\n"
+                "        {'id': 'p1', 'vector': [1.0, 0.0], 'payload': {'tenant': 'other', 'year': 2026, 'tier': 'gold', 'archived': False}},\n"
+                "        {'id': 'p2', 'vector': [1.0, 0.0], 'payload': {'tenant': 'other', 'year': 2026, 'tier': 'gold', 'archived': False}},\n"
+                "        {'id': 'p3', 'vector': [0.9, 0.4], 'payload': {'tenant': 'kaspi', 'year': 2023, 'tier': 'gold', 'archived': False}},\n"
+                "        {'id': 'p4', 'vector': [0.8, 0.6], 'payload': {'tenant': 'kaspi', 'year': 2026, 'tier': 'silver', 'archived': False}},\n"
+                "        {'id': 'p5', 'vector': [1.0, 0.0], 'payload': {'tenant': 'kaspi', 'year': 2026, 'tier': 'gold', 'archived': True}},\n"
+                "    ]\n"
+                "    q_filter = {\n"
+                "        'must': [\n"
+                "            {'key': 'tenant', 'match': {'value': 'kaspi'}},\n"
+                "            {'key': 'year', 'range': {'gte': 2025, 'lte': 2027}},\n"
+                "        ],\n"
+                "        'should': [\n"
+                "            {'key': 'tier', 'match': {'value': 'gold'}},\n"
+                "            {'key': 'tier', 'match': {'value': 'silver'}},\n"
+                "        ],\n"
+                "        'must_not': [\n"
+                "            {'key': 'archived', 'match': {'value': True}},\n"
+                "        ],\n"
+                "    }\n"
+                "    res = qdrant_filtered_search([1.0, 0.0], points, query_filter=q_filter, top_k=1)\n"
+                "    assert len(res) == 1\n"
+                "    assert res[0]['id'] == 'p4'\n"
+                "    assert res[0]['score'] == pytest.approx(0.8)\n\n\n"
+                "def test_bool_does_not_falsely_match_int_in_filter():\n"
+                "    assert matches_qdrant_filter({'count': True}, {'must': [{'key': 'count', 'range': {'gte': 1}}]}) is False\n"
+                "    assert matches_qdrant_filter({'flag': 1}, {'must': [{'key': 'flag', 'match': {'value': True}}]}) is False\n"
+            ),
+            "sql_setup": None,
+            "hints": [
+                {"level": 1, "penalty_pct": 15, "title": "Разбор строки Markdown-таблицы", "content": "Снимите только один ведущий и один замыкающий символ `|` (не `.strip('|')`, если крайняя ячейка может быть пустой!), затем сделайте `[c.strip() for c in s.split('|')]`."},
+                {"level": 2, "penalty_pct": 30, "title": "Ловушка bool и int в Python", "content": "В Python `isinstance(True, int)` равно `True` и `True == 1`! В `range` отсекайте `isinstance(val, bool)`, а в `match` проверяйте `isinstance(actual, bool) == isinstance(expected, bool)`."},
+                {"level": 3, "penalty_pct": 50, "title": "Pre-Filtering до Top-K", "content": "Проверяйте `if not matches_qdrant_filter(payload, query_filter): continue` до расчёта косинусной близости и до среза `[:top_k]`."},
             ],
         },
     ],

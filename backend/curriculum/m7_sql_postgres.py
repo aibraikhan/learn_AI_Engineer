@@ -1,26 +1,28 @@
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m5-sql-postgres",
-    "order": 5,
-    "code": "M5",
-    "title": "SQL, Аналитика & PostgreSQL Repository",
-    "subtitle": "JOIN/GROUP BY, CTE, оконные функции, защита от SQL Injection и транзакции для AI-биллинга",
-    "grade_unlocked": "L5: SQL & Data Engineer",
+    "id": "m7-sql-postgres",
+    "order": 7,
+    "code": "M7",
+    "tier": "strong_junior",
+    "title": "SQL, PostgreSQL, Транзакции и Паттерны ORM/Миграций",
+    "subtitle": "JOIN/GROUP BY, CTE, оконные функции, защита от SQL Injection, Unit of Work и версионированные миграции БД",
+    "grade_unlocked": "L4: Strong Junior: SQL & FastAPI",
     "skills": [
         "Multi-table JOIN & HAVING",
         "CTE (WITH) & CASE WHEN Analytics",
         "Window Functions (ROW_NUMBER, LAG, Running Sum)",
         "Subqueries & Duplicate Detection",
         "Parameterized Repository & Transactions",
+        "Unit of Work & Schema Migrations (Alembic/ORM Mechanics)",
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m5",
+        "id": "boss-m7",
         "title": "NexusAI Stage 3: Chat & Token Billing Repository",
         "workspace_dir": "student_workspace/nexus_ai/stage_3_db",
         "xp_reward": 300,
-        "description_markdown": """## Босс-проект M5 (Stage 3 NexusAI): Хранилище чатов и биллинга токенов NexusAI
+        "description_markdown": """## Босс-проект M7 (Stage 3 NexusAI): Хранилище чатов и биллинга токенов NexusAI
 
 Спроектируй и реализуй слой хранения данных для **NexusAI** в `student_workspace/nexus_ai/stage_3_db/`:
 
@@ -148,7 +150,7 @@ def test_latest_message_per_chat_and_sql_injection_safety():
     },
     "lessons": [
         {
-            "id": "m5-l1-joins-grouping",
+            "id": "m7-l1-joins-grouping",
             "order": 1,
             "title": "JOIN, GROUP BY и HAVING: биллинг токенов по пользователям",
             "lesson_type": "sql",
@@ -202,7 +204,7 @@ def test_latest_message_per_chat_and_sql_injection_safety():
                 "ru_explanation": "Порядок логического выполнения SQL: FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY -> LIMIT. Поэтому в HAVING нельзя ссылаться на алиасы, но можно повторять агрегаты.",
             },
             "notebook_prompt": {
-                "note_number": "M5-01",
+                "note_number": "M7-01",
                 "title": "Конвейер выполнения SQL (WHERE vs HAVING)",
                 "what_to_draw": "Нарисуй вертикальный пайплайн из 6 блоков: FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY.",
                 "why_it_matters": "90% ошибок в SQL на собеседованиях связаны с попыткой фильтровать агрегаты в WHERE или непониманием, почему LEFT JOIN превращается в INNER JOIN при фильтре по правой таблице в WHERE.",
@@ -330,7 +332,7 @@ ORDER BY total_cost DESC, email ASC, model ASC;""",
             ],
         },
         {
-            "id": "m5-l2-cte-conditional-agg",
+            "id": "m7-l2-cte-conditional-agg",
             "order": 2,
             "title": "CTE (WITH) и CASE WHEN: аналитика латентности и ошибок",
             "lesson_type": "sql",
@@ -380,7 +382,7 @@ ORDER BY total_cost DESC, email ASC, model ASC;""",
                 "ru_explanation": "CTE разбивает сложный аналитический запрос на именованные шаги. Начиная с PostgreSQL 12, не-рекурсивные CTE по умолчанию инлайнятся оптимизатором (или материализуются через AS MATERIALIZED).",
             },
             "notebook_prompt": {
-                "note_number": "M5-02",
+                "note_number": "M7-02",
                 "title": "Условная агрегация за 1 проход",
                 "what_to_draw": "Нарисуй таблицу из 4 строк с разными status и покажи, как CASE WHEN превращает их в 0/1 или NULL для COUNT/AVG без повторного чтения таблицы.",
                 "why_it_matters": "В PostgreSQL это экономит целые Seq Scan на миллионах строк LLM-трейсов и делает дашборды SLO (error rate + p50 latency) мгновенными.",
@@ -502,7 +504,7 @@ ORDER BY error_rate_pct DESC, session_id ASC;""",
             ],
         },
         {
-            "id": "m5-l3-window-functions",
+            "id": "m7-l3-window-functions",
             "order": 3,
             "title": "Оконные функции: ROW_NUMBER, LAG и Running Total",
             "lesson_type": "sql",
@@ -553,7 +555,7 @@ ORDER BY error_rate_pct DESC, session_id ASC;""",
                 "ru_explanation": "PARTITION BY делит строки на независимые окна (по chat_id), а ORDER BY задаёт порядок обхода для ранжирования, сдвигов (LAG/LEAD) и накопительных сумм.",
             },
             "notebook_prompt": {
-                "note_number": "M5-03",
+                "note_number": "M7-03",
                 "title": "GROUP BY vs Window Function OVER()",
                 "what_to_draw": "Покажи 2 чата по 3 сообщения слева и два результата справа: схлопнутый GROUP BY (2 строки) vs Window OVER(PARTITION BY chat_id) (6 строк с rn и running_cost).",
                 "why_it_matters": "Классическая задача «Top-1 / Latest N per group» решается через ROW_NUMBER() + CTE в 3 раза чище и быстрее коррелированных подзапросов.",
@@ -677,7 +679,7 @@ ORDER BY chat_id ASC;""",
             ],
         },
         {
-            "id": "m5-l4-subqueries-duplicates",
+            "id": "m7-l4-subqueries-duplicates",
             "order": 4,
             "title": "Подзапросы и дедупликация документов в RAG-базе",
             "lesson_type": "sql",
@@ -724,7 +726,7 @@ ORDER BY chat_id ASC;""",
                 "ru_explanation": "EXISTS останавливается на первом найденном совпадении (short-circuit) и не ломается от NULL-значений, в отличие от NOT IN.",
             },
             "notebook_prompt": {
-                "note_number": "M5-04",
+                "note_number": "M7-04",
                 "title": "Ловушка NOT IN + NULL vs NOT EXISTS",
                 "what_to_draw": "Нарисуй `x NOT IN (1, 2, NULL)` -> `x != 1 AND x != 2 AND x != NULL` -> `UNKNOWN` (пустой результат) и рядом безопасный `NOT EXISTS`.",
                 "why_it_matters": "Классический вопрос на Senior SQL интервью: один случайный NULL в колонке может молча обнулить весь отчёт, если использован NOT IN.",
@@ -835,7 +837,7 @@ ORDER BY dup_count DESC, tenant_id ASC, content_hash ASC;""",
             ],
         },
         {
-            "id": "m5-l5-repository-pattern",
+            "id": "m7-l5-repository-pattern",
             "order": 5,
             "title": "Repository Pattern: параметризованные запросы и транзакции",
             "lesson_type": "python",
@@ -874,7 +876,7 @@ SQLite компилирует шаблон `INSERT ... VALUES (?)` заране�
                 "ru_explanation": "Второй аргумент execute() — кортеж или словарь параметров. Даже для LIKE шаблон `%query%` формируется в Python-переменной и передаётся как единый bind-параметр.",
             },
             "notebook_prompt": {
-                "note_number": "M5-05",
+                "note_number": "M7-05",
                 "title": "Анатомия SQL Injection vs Bind Parameter",
                 "what_to_draw": "Сравни два потока: слева f-string склеивает код и данные до парсера SQL; справа AST-парсер компилирует SQL с `?`, а затем безопасно подставляет строку как литерал.",
                 "why_it_matters": "Одна f-строка в поиске по чатам позволяет злоумышленнику прочитать всю таблицу API-ключей или удалить базу.",
@@ -1132,6 +1134,762 @@ def test_empty_chat_billing_returns_zeros():
                     "penalty_pct": 50,
                     "title": "Не коммить внутри активной транзакции",
                     "content": "В `add_message()` проверяй `if not self.conn.in_transaction: self.conn.commit()`, иначе ранний commit сломает откат внешнего `with repo.transaction():`.",
+                },
+            ],
+        },
+        {
+            "id": "m7-l6-orm-unit-of-work-migrations",
+            "order": 6,
+            "title": "Механика ORM и миграций: Unit of Work и SchemaMigrator (Alembic)",
+            "lesson_type": "python",
+            "xp": 150,
+            "estimated_minutes": 20,
+            "difficulty": "intermediate",
+            "theory_markdown": """### Как внутри устроены SQLAlchemy `Session.begin()` и миграции Alembic
+
+В коммерческой разработке схему БД никогда не правят руками через консоль на проде, а бизнес-операции из нескольких SQL-запросов не коммитят поштучно. За этим стоят два фундаментальных паттерна:
+
+1. **Unit of Work (`with Session.begin():` в SQLAlchemy 2.0)**:
+   - Контекстный менеджер открывает единую транзакцию (`BEGIN`) в `__enter__`, накапливает все изменения бизнес-операции и делает **`COMMIT` только при чистом выходе** из блока `with`.
+   - Если внутри блока возникло любое исключение, `__exit__` автоматически вызывает **`ROLLBACK`** и пробрасывает ошибку дальше (возвращая `False`) — в базе не остаётся «осиротевших» строк.
+2. **Версионированные миграции (`SchemaMigrator` / Alembic)**:
+   - В самой БД создаётся служебная таблица версий (`schema_migrations` или `alembic_version`).
+   - Каждая миграция хранит упорядоченный идентификатор ревизии (`"001_init"`, `"002_add_tokens"`), скрипт наката **`up_sql`** и скрипт отката **`down_sql`**.
+   - **Атомарность миграции (Transactional DDL):** в PostgreSQL и SQLite DDL-команды (`CREATE TABLE`, `ALTER TABLE`) транзакционны! Если `up_sql` упал на середине, откатывается и изменение схемы, и запись в `schema_migrations`.
+""",
+            "worked_example_markdown": """### Мини-пример: атомарный накат миграций и откат сломанной ревизии
+
+Пусть у нас есть две миграции:
+- `("001_users", "CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL);", "DROP TABLE users;")`
+- `("002_broken", "ALTER TABLE users ADD COLUMN plan TEXT; INSERT INTO missing_table VALUES (1);", "...")`
+
+**Пошаговая трассировка `migrator.upgrade([m2, m1])`:**
+1. **Сортировка и фильтрация:** `SchemaMigrator` сортирует ревизии по `version ASC` (`001_users` → `002_broken`) и сверяет их с `schema_migrations` (`applied_versions()`).
+2. **Миграция `001_users` внутри `with UnitOfWork(conn) as uow:`**:
+   - `__enter__` открывает `BEGIN`.
+   - Выполняется `CREATE TABLE users ...` и `INSERT INTO schema_migrations (version) VALUES ('001_users')`.
+   - Ошибок нет → `__exit__` вызывает `conn.commit()`, `uow.committed = True`. Ревизия `001_users` надёжно сохранена!
+3. **Миграция `002_broken` внутри нового `with UnitOfWork(conn) as uow:`**:
+   - `__enter__` открывает `BEGIN`.
+   - `ALTER TABLE users ADD COLUMN plan TEXT` выполняется в рамках открытой транзакции.
+   - Следующая команда `INSERT INTO missing_table ...` падает с `sqlite3.OperationalError`!
+   - `__exit__` видит `exc_val is not None` → вызывает **`conn.rollback()`** (`uow.rolled_back = True`) и возвращает `False`.
+4. **Итог в БД:** таблица `users` из `001_users` цела, полуприменённая колонка `plan` из `002_broken` **полностью откатилась**, а `applied_versions()` возвращает `["001_users"]`!
+
+> **Важная деталь `sqlite3`:** чтобы Python не делал скрытый авто-коммит перед DDL, переводи соединение в `conn.isolation_level = None` и выполняй команды по одной (разбивая `sql.split(";")`) внутри явного `BEGIN` ... `commit()` / `rollback()`.
+""",
+            "official_docs": {
+                "title": "SQLAlchemy 2.0 Session Transactions & Alembic Migration Mechanics",
+                "url": "https://docs.sqlalchemy.org/en/20/orm/session_transaction.html",
+                "signature": "with UnitOfWork(conn) as uow: ...  |  migrator.upgrade([(ver, up_sql, down_sql)])",
+                "ru_explanation": "SQLAlchemy Session.begin() реализует паттерн Unit of Work (commit на выходе, rollback при ошибке), а Alembic отслеживает применённые ревизии в служебной таблице БД.",
+            },
+            "notebook_prompt": {
+                "note_number": "M7-06",
+                "title": "Unit of Work (__enter__/__exit__) & Transactional Schema Migrations",
+                "what_to_draw": "Нарисуй временную шкалу миграций: `001_init` (BEGIN -> DDL + INSERT schema_migrations -> COMMIT) и `002_bad` (BEGIN -> ALTER TABLE -> Error -> ROLLBACK возвращает схему к 001).",
+                "why_it_matters": "На собеседованиях Strong Junior / Middle обязательно спрашивают, как работает Alembic под капотом, зачем нужен downgrade и почему нельзя коммитить внутри методов репозитория мимо Unit of Work.",
+            },
+            "interview_trap": {
+                "question": "Что произойдёт при падении миграции посередине из двух DDL-команд в PostgreSQL vs MySQL?",
+                "ideal_answer": "PostgreSQL (как и SQLite) поддерживает Transactional DDL: при ошибке внутри транзакции откатятся все `CREATE/ALTER TABLE` этой миграции и запись в `alembic_version`. В MySQL большинство DDL-команд вызывают неявный `COMMIT`, поэтому упавшая посередине миграция оставляет схему в полуразрушенном состоянии.",
+            },
+            "task_markdown": """Реализуй в `solution.py` два связанных инфраструктурных класса на чистом `sqlite3`:
+
+1. **`class UnitOfWork`** (контекстный менеджер транзакции в стиле `Session.begin()`):
+   - `__init__(self, conn: sqlite3.Connection) -> None`: сохраняет `self.conn = conn`, выставляет `self.conn.isolation_level = None` и `self.conn.row_factory = sqlite3.Row`, инициализирует `self.committed: bool = False` и `self.rolled_back: bool = False`.
+   - `__enter__(self) -> UnitOfWork`: сбрасывает `self.committed = False` и `self.rolled_back = False`, открывает транзакцию (`if not self.conn.in_transaction: self.conn.execute("BEGIN")`) и возвращает `self`.
+   - `execute(self, sql: str, params: tuple | list = ()) -> sqlite3.Cursor`: выполняет `self.conn.execute(sql, tuple(params))` без коммита.
+   - `__exit__(self, exc_type, exc_val, exc_tb) -> bool`:
+     - если `exc_val is None`: коммитит активную транзакцию (`self.conn.commit()`), ставит `self.committed = True`;
+     - если `exc_val is not None`: откатывает активную транзакцию (`self.conn.rollback()`), ставит `self.rolled_back = True`;
+     - возвращает `False` (не подавляет исключения).
+
+2. **`class SchemaMigrator`** (менеджер миграций в стиле Alembic):
+   - `__init__(self, conn: sqlite3.Connection) -> None`: сохраняет `self.conn = conn`, выставляет `self.conn.isolation_level = None` и создаёт таблицу `schema_migrations(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`.
+   - `applied_versions(self) -> list[str]`: возвращает список уже применённых `version` по возрастанию (`ORDER BY version ASC`).
+   - `upgrade(self, migrations: list[tuple[str, str, str]]) -> list[str]`:
+     - принимает список `(version, up_sql, down_sql)`; если в списке есть дублирующиеся `version`, сразу выбрасывает `ValueError`;
+     - сортирует миграции по `version ASC` и пропускает уже применённые;
+     - каждую новую миграцию выполняет атомарно внутри `with UnitOfWork(self.conn) as uow:`: по очереди исполняет все непустые команды из `up_sql.split(";")` и записывает `version` в `schema_migrations`;
+     - возвращает список версий, применённых за этот вызов `upgrade(...)`.
+   - `downgrade_last(self, migrations: list[tuple[str, str, str]]) -> str | None`:
+     - если применённых миграций нет — возвращает `None`;
+     - находит последнюю применённую версию (`applied_versions()[-1]`); если её нет в `migrations` — выбрасывает `ValueError`;
+     - атомарно внутри `with UnitOfWork(self.conn) as uow:` выполняет команды из `down_sql.split(";")` и удаляет версию из `schema_migrations`, возвращая откатанную `version`.
+""",
+            "starter_code": """from __future__ import annotations
+
+import sqlite3
+
+# shortcut: sqlite3 models SQLAlchemy Unit-of-Work & Alembic migration mechanics offline, swap in asyncpg/SQLAlchemy 2.0 in prod
+
+
+class UnitOfWork:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        # Шаг 1: выстави self.conn.isolation_level = None, row_factory = sqlite3.Row и флаги committed / rolled_back
+        self.committed: bool = False
+        self.rolled_back: bool = False
+
+    def __enter__(self) -> "UnitOfWork":
+        # Шаг 2: сбрось флаги, открой транзакцию через BEGIN (если not self.conn.in_transaction) и верни self
+        raise NotImplementedError
+
+    def execute(self, sql: str, params: tuple | list = ()) -> sqlite3.Cursor:
+        # Шаг 3: выполни параметризованный запрос self.conn.execute(sql, tuple(params)) без commit
+        raise NotImplementedError
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        # Шаг 4: при exc_val is None сделай commit() и committed = True; иначе rollback() и rolled_back = True; верни False
+        raise NotImplementedError
+
+
+class SchemaMigrator:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        # Шаг 1: выстави isolation_level = None и создай таблицу schema_migrations (version TEXT PRIMARY KEY, applied_at ...)
+        raise NotImplementedError
+
+    def applied_versions(self) -> list[str]:
+        # Шаг 2: верни список version из schema_migrations ORDER BY version ASC
+        raise NotImplementedError
+
+    def upgrade(self, migrations: list[tuple[str, str, str]]) -> list[str]:
+        # Шаг 3: проверь уникальность version (ValueError при дублях), отсортируй по version ASC
+        # Шаг 4: для каждой неприменённой ревизии внутри with UnitOfWork(self.conn) as uow выполни команды up_sql.split(";") и INSERT в schema_migrations
+        raise NotImplementedError
+
+    def downgrade_last(self, migrations: list[tuple[str, str, str]]) -> str | None:
+        # Шаг 5: возьми последнюю применённую версию (или None), найди down_sql (иначе ValueError) и атомарно откати её через UnitOfWork
+        raise NotImplementedError
+""",
+            "reference_solution": """from __future__ import annotations
+
+import sqlite3
+
+# shortcut: sqlite3 models SQLAlchemy Unit-of-Work & Alembic migration mechanics offline, swap in asyncpg/SQLAlchemy 2.0 in prod
+
+
+def _iter_sql_statements(sql_script: str) -> list[str]:
+    return [stmt.strip() for stmt in sql_script.split(";") if stmt.strip()]
+
+
+class UnitOfWork:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        self.conn.isolation_level = None
+        self.conn.row_factory = sqlite3.Row
+        self.committed: bool = False
+        self.rolled_back: bool = False
+
+    def __enter__(self) -> "UnitOfWork":
+        self.committed = False
+        self.rolled_back = False
+        if not self.conn.in_transaction:
+            self.conn.execute("BEGIN")
+        return self
+
+    def execute(self, sql: str, params: tuple | list = ()) -> sqlite3.Cursor:
+        return self.conn.execute(sql, tuple(params))
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        if exc_val is None:
+            if self.conn.in_transaction:
+                self.conn.commit()
+            self.committed = True
+        else:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            self.rolled_back = True
+        return False
+
+
+class SchemaMigrator:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        self.conn.isolation_level = None
+        self.conn.execute(
+            \"\"\"
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                version TEXT PRIMARY KEY,
+                applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            \"\"\"
+        )
+
+    def applied_versions(self) -> list[str]:
+        rows = self.conn.execute(
+            "SELECT version FROM schema_migrations ORDER BY version ASC"
+        ).fetchall()
+        return [str(r[0]) for r in rows]
+
+    def upgrade(self, migrations: list[tuple[str, str, str]]) -> list[str]:
+        versions = [m[0] for m in migrations]
+        if len(versions) != len(set(versions)):
+            raise ValueError("Duplicate migration version detected")
+
+        already = set(self.applied_versions())
+        newly_applied: list[str] = []
+
+        for version, up_sql, _down_sql in sorted(migrations, key=lambda m: m[0]):
+            if version in already:
+                continue
+            with UnitOfWork(self.conn) as uow:
+                for stmt in _iter_sql_statements(up_sql):
+                    uow.execute(stmt)
+                uow.execute(
+                    "INSERT INTO schema_migrations (version) VALUES (?)",
+                    (version,),
+                )
+            newly_applied.append(version)
+
+        return newly_applied
+
+    def downgrade_last(self, migrations: list[tuple[str, str, str]]) -> str | None:
+        applied = self.applied_versions()
+        if not applied:
+            return None
+
+        last_version = applied[-1]
+        lookup = {v: (up, down) for v, up, down in migrations}
+        if last_version not in lookup:
+            raise ValueError(f"Unknown migration version: {last_version}")
+
+        _up_sql, down_sql = lookup[last_version]
+        with UnitOfWork(self.conn) as uow:
+            for stmt in _iter_sql_statements(down_sql):
+                uow.execute(stmt)
+            uow.execute(
+                "DELETE FROM schema_migrations WHERE version = ?",
+                (last_version,),
+            )
+        return last_version
+""",
+            "test_code": """import sqlite3
+import pytest
+from solution import SchemaMigrator, UnitOfWork
+
+
+def test_unit_of_work_commits_and_rolls_back_atomically():
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance INTEGER NOT NULL)")
+
+    uow_ok = UnitOfWork(conn)
+    with uow_ok as uow:
+        uow.execute("INSERT INTO accounts (id, balance) VALUES (?, ?)", (1, 100))
+        uow.execute("INSERT INTO accounts (id, balance) VALUES (?, ?)", (2, 50))
+    assert uow_ok.committed is True
+    assert uow_ok.rolled_back is False
+
+    uow_fail = UnitOfWork(conn)
+    with pytest.raises(RuntimeError, match="abort"):
+        with uow_fail as uow:
+            uow.execute("UPDATE accounts SET balance = balance - 80 WHERE id = ?", (1,))
+            raise RuntimeError("abort transfer")
+
+    assert uow_fail.committed is False
+    assert uow_fail.rolled_back is True
+    bal = conn.execute("SELECT balance FROM accounts WHERE id = 1").fetchone()[0]
+    assert bal == 100
+
+
+def test_schema_migrator_orders_tracks_and_is_idempotent():
+    conn = sqlite3.connect(":memory:")
+    migrator = SchemaMigrator(conn)
+
+    migrations = [
+        (
+            "002_add_tokens_col",
+            "ALTER TABLE prompts ADD COLUMN max_tokens INTEGER NOT NULL DEFAULT 256;",
+            "CREATE TABLE prompts_backup AS SELECT id, name FROM prompts; DROP TABLE prompts; ALTER TABLE prompts_backup RENAME TO prompts;",
+        ),
+        (
+            "001_create_prompts",
+            "CREATE TABLE prompts (id INTEGER PRIMARY KEY, name TEXT NOT NULL);",
+            "DROP TABLE prompts;",
+        ),
+    ]
+
+    applied_now = migrator.upgrade(migrations)
+    assert applied_now == ["001_create_prompts", "002_add_tokens_col"]
+    assert migrator.applied_versions() == ["001_create_prompts", "002_add_tokens_col"]
+
+    # Idempotent re-run applies nothing
+    assert migrator.upgrade(migrations) == []
+
+    conn.execute("INSERT INTO prompts (id, name) VALUES (1, 'rag')")
+    row = conn.execute("SELECT name, max_tokens FROM prompts WHERE id = 1").fetchone()
+    assert (row[0], row[1]) == ("rag", 256)
+
+
+def test_schema_migrator_rolls_back_failed_migration_ddl():
+    conn = sqlite3.connect(":memory:")
+    migrator = SchemaMigrator(conn)
+
+    migrations = [
+        (
+            "001_init",
+            "CREATE TABLE docs (id INTEGER PRIMARY KEY, title TEXT NOT NULL);",
+            "DROP TABLE docs;",
+        ),
+        (
+            "002_broken_migration",
+            "ALTER TABLE docs ADD COLUMN slug TEXT; INSERT INTO non_existent_table VALUES (1);",
+            "SELECT 1;",
+        ),
+    ]
+
+    with pytest.raises(sqlite3.OperationalError):
+        migrator.upgrade(migrations)
+
+    # 001_init succeeded, 002_broken_migration rolled back INCLUDING the ALTER TABLE
+    assert migrator.applied_versions() == ["001_init"]
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(docs)").fetchall()]
+    assert cols == ["id", "title"]
+
+
+def test_schema_migrator_downgrade_and_duplicate_check():
+    conn = sqlite3.connect(":memory:")
+    migrator = SchemaMigrator(conn)
+    assert migrator.downgrade_last([]) is None
+
+    dups = [
+        ("001_a", "CREATE TABLE a (id INT);", "DROP TABLE a;"),
+        ("001_a", "CREATE TABLE b (id INT);", "DROP TABLE b;"),
+    ]
+    with pytest.raises(ValueError):
+        migrator.upgrade(dups)
+
+    migrations = [
+        ("001_t1", "CREATE TABLE t1 (id INT);", "DROP TABLE t1;"),
+        ("002_t2", "CREATE TABLE t2 (id INT);", "DROP TABLE t2;"),
+    ]
+    migrator.upgrade(migrations)
+
+    reverted = migrator.downgrade_last(migrations)
+    assert reverted == "002_t2"
+    assert migrator.applied_versions() == ["001_t1"]
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    assert "t1" in tables and "t2" not in tables
+
+    with pytest.raises(ValueError):
+        migrator.downgrade_last([])
+""",
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Явные транзакции в sqlite3 (isolation_level = None)",
+                    "content": "Установи `self.conn.isolation_level = None`, чтобы Python не коммитил DDL автоматически, и открывай транзакцию через `if not self.conn.in_transaction: self.conn.execute('BEGIN')` в `UnitOfWork.__enter__`.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "Пошаговое выполнение SQL без executescript",
+                    "content": "Не используй `executescript()` внутри транзакции — разбивай `up_sql.split(';')` на непустые команды `stmt.strip()` и вызывай `uow.execute(stmt)` по очереди.",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Атомарность upgrade и downgrade_last",
+                    "content": "Оборачивай каждую миграцию в `with UnitOfWork(self.conn) as uow:`, где вместе с DDL выполняется `INSERT INTO schema_migrations` (или `DELETE` при `downgrade_last`).",
+                },
+            ],
+        },
+        {
+            "id": "m7-l7-sql-explain-n-plus-one",
+            "order": 7,
+            "title": "SQL Performance Lab: EXPLAIN QUERY PLAN, составной индекс и N+1",
+            "lesson_type": "python",
+            "difficulty": "intermediate",
+            "xp": 155,
+            "estimated_minutes": 20,
+            "theory_markdown": """### Почему «работающий» SQL кладёт прод под нагрузкой
+
+Две самые частые причины тормозов Python-бэкенда:
+1. **Full Table Scan (`SCAN TABLE`):** запрос `WHERE chat_id = ? ORDER BY created_at DESC LIMIT 5` без индекса перебирает все миллионы строк таблицы и сортирует их во временном B-дереве (`USE TEMP B-TREE`). **Составной индекс** `(chat_id, created_at DESC)` (порядок колонок: сначала равенство `=`, затем сортировка/диапазон!) превращает его в мгновенный `SEARCH ... USING INDEX`.
+2. **Проблема N+1 запросов:** код делает 1 запрос `SELECT * FROM chats WHERE user_id = ?`, а затем в Python-цикле для каждого из `N` чатов дергает `SELECT COUNT(*) FROM messages WHERE chat_id = ?`. При 200 чатах — 201 сетевой round-trip к PostgreSQL. Лечится одним `LEFT JOIN ... GROUP BY` (именно `LEFT JOIN`, чтобы не потерять пустые чаты с `0` сообщений!).
+""",
+            "worked_example_markdown": """### Разобранный пример: устранение N+1 и `SCAN` на заказах
+
+**Плохой код (N+1):**
+```python
+orders = conn.execute("SELECT id, title FROM orders WHERE user_id = ?", (uid,)).fetchall()
+for o in orders:  # +N отдельных SQL-запросов!
+    cnt = conn.execute("SELECT COUNT(*) FROM items WHERE order_id = ?", (o[0],)).fetchone()[0]
+```
+
+**Хороший код (1 запрос + составной индекс):**
+```sql
+CREATE INDEX IF NOT EXISTS idx_items_order_created ON items(order_id, created_at DESC);
+
+SELECT o.id, o.title, COUNT(i.id) AS item_count
+FROM orders o
+LEFT JOIN items i ON i.order_id = o.id
+WHERE o.user_id = ?
+GROUP BY o.id, o.title
+ORDER BY o.id ASC;
+```
+
+**Трассировка `EXPLAIN QUERY PLAN`:**
+* До индекса: `SCAN items` + `USE TEMP B-TREE FOR ORDER BY`.
+* После индекса: `SEARCH items USING INDEX idx_items_order_created (order_id=?)` — временная сортировка исчезает!
+* **Частая ошибка:** написать `COUNT(*)` вместо `COUNT(i.id)` при `LEFT JOIN` — тогда пустой чат вернёт `1` вместо `0`!
+""",
+            "official_docs": {
+                "title": "SQLite Query Planner & EXPLAIN QUERY PLAN",
+                "url": "https://www.sqlite.org/eqp.html",
+                "signature": "EXPLAIN QUERY PLAN SELECT ... / CREATE INDEX idx ON tbl(col1, col2 DESC)",
+                "ru_explanation": "Команда EXPLAIN QUERY PLAN (в PostgreSQL — EXPLAIN ANALYZE) показывает, использует ли планировщик индекс (SEARCH) или читает всю таблицу (SCAN).",
+            },
+            "notebook_prompt": {
+                "note_number": "M7-07",
+                "title": "Правило левого префикса индекса и схема лечения N+1",
+                "what_to_draw": "Нарисуй 201 стрелку (N+1 цикл) vs 1 стрелку (LEFT JOIN + GROUP BY с COUNT(m.id)) и правило порядка колонок в составном индексе: Equality (=) -> Sort/Range (ORDER BY).",
+                "why_it_matters": "На собеседовании Middle Backend почти всегда просят найти N+1 и объяснить, почему индекс (created_at, chat_id) не поможет запросу WHERE chat_id = ? ORDER BY created_at.",
+            },
+            "interview_trap": {
+                "question": "Почему при LEFT JOIN нужно писать COUNT(m.id), а не COUNT(*)?",
+                "ideal_answer": "При отсутствии совпадений LEFT JOIN всё равно возвращает строку чата с NULL в колонках правой таблицы. `COUNT(*)` считает строки (вернёт `1`), а `COUNT(m.id)` игнорирует `NULL` и честно вернёт `0`.",
+            },
+            "task_markdown": """Реализуйте две функции для оптимизации БД (`chats(id, user_id, title)` и `messages(id, chat_id, content, created_at)`):
+
+1. **`ensure_composite_index(conn: sqlite3.Connection) -> None`**:
+   - Создайте составной индекс с точным именем `idx_messages_chat_created` на `messages(chat_id, created_at DESC)` (`IF NOT EXISTS`).
+2. **`get_chats_with_counts_single_query(conn: sqlite3.Connection, user_id: int) -> list[dict]`**:
+   - Выполните ровно **1 SQL-запрос** (`LEFT JOIN` + `GROUP BY`), возвращающий список словарей `{"id": int, "title": str, "message_count": int}` для данного `user_id`, отсортированный по `id ASC`.
+   - Чаты без сообщений обязаны присутствовать в результате с `message_count == 0`.
+""",
+            "starter_code": """import sqlite3
+
+
+def ensure_composite_index(conn: sqlite3.Connection) -> None:
+    # Шаг 1: создай составной индекс idx_messages_chat_created на messages(chat_id, created_at DESC)
+    raise NotImplementedError
+
+
+def get_chats_with_counts_single_query(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    # Шаг 1: напиши ОДИН SQL-запрос с LEFT JOIN messages и COUNT(m.id)
+    # Шаг 2: отфильтруй по c.user_id = ?, сгруппируй по c.id, c.title и отсортируй по c.id ASC
+    # Шаг 3: верни список словарей {"id": ..., "title": ..., "message_count": ...}
+    raise NotImplementedError
+""",
+            "reference_solution": """import sqlite3
+
+
+def ensure_composite_index(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_messages_chat_created "
+        "ON messages(chat_id, created_at DESC)"
+    )
+
+
+def get_chats_with_counts_single_query(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    rows = conn.execute(
+        \"\"\"
+        SELECT c.id, c.title, COUNT(m.id) AS message_count
+        FROM chats c
+        LEFT JOIN messages m ON m.chat_id = c.id
+        WHERE c.user_id = ?
+        GROUP BY c.id, c.title
+        ORDER BY c.id ASC
+        \"\"\",
+        (user_id,),
+    ).fetchall()
+    return [
+        {"id": int(r[0]), "title": str(r[1]), "message_count": int(r[2])}
+        for r in rows
+    ]
+""",
+            "test_code": """import sqlite3
+from solution import ensure_composite_index, get_chats_with_counts_single_query
+
+
+def _make_db():
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(
+        \"\"\"
+        CREATE TABLE chats (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL);
+        CREATE TABLE messages (
+            id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL,
+            content TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        INSERT INTO chats VALUES (1, 10, 'RAG'), (2, 10, 'Empty Chat'), (3, 20, 'Other User');
+        INSERT INTO messages VALUES
+            (1, 1, 'hi', '2026-01-01T10:00:00Z'),
+            (2, 1, 'hello', '2026-01-01T11:00:00Z'),
+            (3, 3, 'other', '2026-01-01T12:00:00Z');
+        \"\"\"
+    )
+    return conn
+
+
+def test_explain_query_plan_uses_composite_index():
+    conn = _make_db()
+    ensure_composite_index(conn)
+    plan_rows = conn.execute(
+        "EXPLAIN QUERY PLAN SELECT content FROM messages WHERE chat_id = 1 ORDER BY created_at DESC LIMIT 5"
+    ).fetchall()
+    plan_text = " ".join(str(r[-1]) for r in plan_rows)
+    assert "idx_messages_chat_created" in plan_text
+    assert "TEMP B-TREE" not in plan_text.upper()
+
+
+def test_single_query_no_n_plus_one_and_zero_count_chat():
+    conn = _make_db()
+    ensure_composite_index(conn)
+    queries = []
+    conn.set_trace_callback(queries.append)
+    res = get_chats_with_counts_single_query(conn, user_id=10)
+    conn.set_trace_callback(None)
+
+    assert len(queries) == 1, f"Expected 1 SQL query (no N+1!), got {len(queries)}"
+    assert res == [
+        {"id": 1, "title": "RAG", "message_count": 2},
+        {"id": 2, "title": "Empty Chat", "message_count": 0},
+    ]
+""",
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Имя и порядок колонок индекса",
+                    "content": "Выполни `CREATE INDEX IF NOT EXISTS idx_messages_chat_created ON messages(chat_id, created_at DESC)` — тогда планировщик сразу читает сообщения нужного чата в уже отсортированном порядке.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "LEFT JOIN + COUNT(m.id)",
+                    "content": "Соедини `chats c LEFT JOIN messages m ON m.chat_id = c.id` и считай `COUNT(m.id)` — для пустых чатов `m.id` будет `NULL`, и счётчик вернёт `0`.",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Группировка и сортировка",
+                    "content": "Добавь `WHERE c.user_id = ? GROUP BY c.id, c.title ORDER BY c.id ASC` и преобразуй `fetchall()` в список словарей с ключами `id`, `title`, `message_count`.",
+                },
+            ],
+        },
+        {
+            "id": "m7-l8-optimistic-locking-idempotency",
+            "order": 8,
+            "title": "Concurrency Lab: Optimistic Locking и Idempotency Keys",
+            "lesson_type": "python",
+            "difficulty": "advanced",
+            "xp": 165,
+            "estimated_minutes": 22,
+            "theory_markdown": """### Гонки списания (Lost Update) и двойные платежи
+
+В биллинге токенов LLM два параллельных воркера могут одновременно прочитать `balance = 100`, оба решить, что денег хватает на списание `80`, и оба выполнить `UPDATE SET balance = 20` — произойдёт **Lost Update** (утечка баланса). А если клиент не дождался ответа из-за сетевого таймаута и повторил `POST /charge`, произойдёт **двойное списание**.
+
+В коммерческом бэкенде это решается двумя паттернами:
+1. **Optimistic Locking (оптимистичная блокировка):** в строке хранится счётчик `version`. Обновление делается условным:
+   `UPDATE wallets SET balance = balance - ?, version = version + 1 WHERE user_id = ? AND version = ? AND balance >= ?`
+   Если `cursor.rowcount == 0`, значит кто-то уже обновил строку (`version_conflict`) или не хватило средств (`insufficient_balance`).
+2. **Idempotency Keys:** каждый запрос несёт уникальный `idempotency_key`. При успешном списании ответ сохраняется в таблице `idempotency_keys` в той же транзакции; повторный запрос с тем же ключом мгновенно возвращает сохранённый ответ (`replayed=True`) без повторного списания!
+""",
+            "worked_example_markdown": """### Разобранный пример: два параллельных списания с `version = 1`
+
+Начальное состояние: `wallets('u1') -> balance=100, version=1`.
+
+1. Воркер A и Воркер B оба прочитали `version = 1`.
+2. **Воркер A** запускает `debit_tokens_safe(conn, 'u1', 60, expected_version=1, idempotency_key='req-A')`:
+   - В `idempotency_keys` ключа `'req-A'` нет.
+   - `UPDATE ... WHERE user_id='u1' AND version=1 AND balance >= 60` меняет **1 строку** → `balance=40, version=2`.
+   - Записывает `'req-A'` в `idempotency_keys` → возвращает `{"ok": True, "new_balance": 40, "new_version": 2, "replayed": False}`.
+3. **Воркер B** (с устаревшим `expected_version=1`) запускает `debit_tokens_safe(conn, 'u1', 30, expected_version=1, idempotency_key='req-B')`:
+   - `UPDATE` меняет **0 строк**! Проверяем текущую строку: `balance=40 >= 30`, но `version=2 != 1` → выбрасываем `RuntimeError("version_conflict")`!
+4. **Повторный запрос от клиента A** с тем же `idempotency_key='req-A'`:
+   - Ключ найден в `idempotency_keys` → сразу возвращаем `{"ok": True, "new_balance": 40, "new_version": 2, "replayed": True}`, баланс остаётся `40`!
+""",
+            "official_docs": {
+                "title": "PostgreSQL Concurrency Control & Stripe Idempotency Pattern",
+                "url": "https://www.postgresql.org/docs/current/mvcc.html",
+                "signature": "UPDATE wallets SET balance = balance - ?, version = version + 1 WHERE user_id = ? AND version = ? AND balance >= ?",
+                "ru_explanation": "Атомарный условный UPDATE по версии (Compare-And-Swap) защищает от гонок без удержания долгих блокировок строк, а таблица idempotency_keys защищает от сетевых ретраев.",
+            },
+            "notebook_prompt": {
+                "note_number": "M7-08",
+                "title": "Compare-And-Swap (Optimistic Lock) + Idempotency Flow",
+                "what_to_draw": "Нарисуй 2 параллельных потока A и B, читающих version=1: поток A инкрементирует version->2 и пишет idempotency_key, поток B получает rowcount=0 (version_conflict), а ретрай A читает кэш из idempotency_keys.",
+                "why_it_matters": "Классический вопрос системного дизайна биллинга на Middle/Senior собеседованиях в финтехе (Kaspi, T-Bank, Stripe) и AI-платформах с биллингом токенов.",
+            },
+            "interview_trap": {
+                "question": "Когда лучше Optimistic Locking (version), а когда Pessimistic Locking (`SELECT ... FOR UPDATE`)?",
+                "ideal_answer": "Optimistic Locking выигрывает при низкой вероятности конфликта (читаем много, конфликты редки — нет блокировки строк в БД и риска deadlock). При очень высокой конкуренции на одну горячую строку (много одновременных списаний с одного корпоративного счёта) лучше `SELECT ... FOR UPDATE` или атомарный `UPDATE ... RETURNING` без чтения версии заранее.",
+            },
+            "task_markdown": """Реализуйте две функции для безопасного биллинга токенов:
+
+1. **`init_billing_tables(conn: sqlite3.Connection) -> None`**:
+   - Создайте таблицы (если не существуют):
+     - `wallets(user_id TEXT PRIMARY KEY, balance INTEGER NOT NULL CHECK(balance >= 0), version INTEGER NOT NULL DEFAULT 1)`
+     - `idempotency_keys(key TEXT PRIMARY KEY, user_id TEXT NOT NULL, response_json TEXT NOT NULL)`
+2. **`debit_tokens_safe(conn: sqlite3.Connection, user_id: str, amount: int, expected_version: int, idempotency_key: str) -> dict`**:
+   - Если `amount <= 0` — выбросьте `ValueError("amount must be positive")`.
+   - **Шаг 1 (Идемпотентность):** если `idempotency_key` уже есть в `idempotency_keys` для этого `user_id`, распарсите `response_json` и верните словарь с `"replayed": True`.
+   - **Шаг 2 (Атомарный Optimistic Lock):** выполните `UPDATE wallets SET balance = balance - ?, version = version + 1 WHERE user_id = ? AND version = ? AND balance >= ?`.
+   - **Шаг 3 (Диагностика при `rowcount == 0`):** прочитайте кошелёк `SELECT balance, version FROM wallets WHERE user_id = ?`:
+     - если кошелька нет → `raise KeyError(user_id)`;
+     - если `version != expected_version` → `raise RuntimeError("version_conflict")`;
+     - иначе (`balance < amount`) → `raise ValueError("insufficient_balance")`.
+   - **Шаг 4 (Сохранение ключа):** запишите JSON-ответ `{"ok": True, "new_balance": ..., "new_version": ...}` в `idempotency_keys` и верните его с `"replayed": False`.
+""",
+            "starter_code": """import json
+import sqlite3
+
+
+def init_billing_tables(conn: sqlite3.Connection) -> None:
+    # Шаг 1: создай таблицы wallets и idempotency_keys
+    raise NotImplementedError
+
+
+def debit_tokens_safe(
+    conn: sqlite3.Connection,
+    user_id: str,
+    amount: int,
+    expected_version: int,
+    idempotency_key: str,
+) -> dict:
+    # Шаг 1: проверь amount > 0 и наличие idempotency_key в idempotency_keys (если есть — верни с replayed=True)
+    # Шаг 2: выполни условный UPDATE по user_id, expected_version и balance >= amount
+    # Шаг 3: если cur.rowcount == 0 — различи KeyError / RuntimeError('version_conflict') / ValueError('insufficient_balance')
+    # Шаг 4: сохрани результат в idempotency_keys и верни {"ok": True, "new_balance": ..., "new_version": ..., "replayed": False}
+    raise NotImplementedError
+""",
+            "reference_solution": """import json
+import sqlite3
+
+
+def init_billing_tables(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        \"\"\"
+        CREATE TABLE IF NOT EXISTS wallets (
+            user_id TEXT PRIMARY KEY,
+            balance INTEGER NOT NULL CHECK(balance >= 0),
+            version INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE IF NOT EXISTS idempotency_keys (
+            key TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            response_json TEXT NOT NULL
+        );
+        \"\"\"
+    )
+
+
+def debit_tokens_safe(
+    conn: sqlite3.Connection,
+    user_id: str,
+    amount: int,
+    expected_version: int,
+    idempotency_key: str,
+) -> dict:
+    if amount <= 0:
+        raise ValueError("amount must be positive")
+
+    cached = conn.execute(
+        "SELECT response_json FROM idempotency_keys WHERE key = ? AND user_id = ?",
+        (idempotency_key, user_id),
+    ).fetchone()
+    if cached is not None:
+        data = json.loads(cached[0])
+        data["replayed"] = True
+        return data
+
+    cur = conn.execute(
+        \"\"\"
+        UPDATE wallets
+        SET balance = balance - ?, version = version + 1
+        WHERE user_id = ? AND version = ? AND balance >= ?
+        \"\"\",
+        (amount, user_id, expected_version, amount),
+    )
+    if cur.rowcount == 0:
+        row = conn.execute(
+            "SELECT balance, version FROM wallets WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(user_id)
+        if int(row[1]) != expected_version:
+            raise RuntimeError("version_conflict")
+        raise ValueError("insufficient_balance")
+
+    updated = conn.execute(
+        "SELECT balance, version FROM wallets WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    result = {
+        "ok": True,
+        "new_balance": int(updated[0]),
+        "new_version": int(updated[1]),
+        "replayed": False,
+    }
+    conn.execute(
+        "INSERT INTO idempotency_keys (key, user_id, response_json) VALUES (?, ?, ?)",
+        (idempotency_key, user_id, json.dumps(result)),
+    )
+    return result
+""",
+            "test_code": """import sqlite3
+import pytest
+from solution import debit_tokens_safe, init_billing_tables
+
+
+def _setup():
+    conn = sqlite3.connect(":memory:")
+    init_billing_tables(conn)
+    conn.execute("INSERT INTO wallets (user_id, balance, version) VALUES ('u1', 100, 1)")
+    return conn
+
+
+def test_optimistic_lock_prevents_lost_update():
+    conn = _setup()
+    r1 = debit_tokens_safe(conn, "u1", 60, expected_version=1, idempotency_key="k-1")
+    assert r1 == {"ok": True, "new_balance": 40, "new_version": 2, "replayed": False}
+
+    # Stale expected_version=1 must raise RuntimeError("version_conflict")
+    with pytest.raises(RuntimeError, match="version_conflict"):
+        debit_tokens_safe(conn, "u1", 20, expected_version=1, idempotency_key="k-2")
+
+
+def test_idempotency_key_prevents_double_charge():
+    conn = _setup()
+    first = debit_tokens_safe(conn, "u1", 40, expected_version=1, idempotency_key="retry-key")
+    replay = debit_tokens_safe(conn, "u1", 40, expected_version=1, idempotency_key="retry-key")
+    assert first["new_balance"] == 60 and first["replayed"] is False
+    assert replay["new_balance"] == 60 and replay["replayed"] is True
+
+
+def test_insufficient_balance_and_missing_wallet():
+    conn = _setup()
+    with pytest.raises(ValueError, match="insufficient_balance"):
+        debit_tokens_safe(conn, "u1", 150, expected_version=1, idempotency_key="k-big")
+    with pytest.raises(KeyError):
+        debit_tokens_safe(conn, "ghost", 10, expected_version=1, idempotency_key="k-ghost")
+""",
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Проверка idempotency_keys до UPDATE",
+                    "content": "Первым делом проверь `SELECT response_json FROM idempotency_keys WHERE key = ? AND user_id = ?`. Если строка нашлась — верни JSON с `replayed=True` без обращения к `wallets`.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "Разбор причины при rowcount == 0",
+                    "content": "После `cur = conn.execute('UPDATE wallets ...')`, если `cur.rowcount == 0`, сделай `SELECT balance, version FROM wallets WHERE user_id = ?`: нет строки → `KeyError`, не совпала версия → `RuntimeError('version_conflict')`, иначе → `ValueError('insufficient_balance')`.",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Сохранение результата в idempotency_keys",
+                    "content": "Прочитай обновлённые `balance, version`, собери словарь `result` и сохрани `json.dumps(result)` в `idempotency_keys`.",
                 },
             ],
         },

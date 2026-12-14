@@ -2,6 +2,7 @@ export type AIMode = 'mock' | 'gemini' | 'local_gguf';
 export type LessonType = 'python' | 'sql';
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
 export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';
+export type CurriculumTier = 'junior' | 'strong_junior' | 'middle' | 'senior';
 
 export interface Achievement {
   id: string;
@@ -83,6 +84,7 @@ export interface RoadmapModule {
   code: string;
   title: string;
   subtitle: string;
+  tier?: CurriculumTier;
   grade_unlocked: string;
   skills: string[];
   ai_setup_required: string | boolean;
@@ -133,6 +135,7 @@ export interface LessonDetail {
   id: string;
   module_id: string;
   module_code: string;
+  module_tier?: CurriculumTier;
   order: number;
   title: string;
   lesson_type: LessonType;
@@ -251,6 +254,26 @@ export interface BossVerifyResponse {
   tests: TestCaseResult[];
   xp_awarded: number;
   profile: UserProfile;
+}
+
+export interface BossFileItem {
+  filename: string;
+  language: string;
+  content: string;
+  size_bytes: number;
+}
+
+export interface BossFilesResponse {
+  boss_id: string;
+  workspace_dir: string;
+  files: BossFileItem[];
+}
+
+export interface BossFileSaveResponse {
+  ok: boolean;
+  boss_id: string;
+  filename: string;
+  size_bytes: number;
 }
 
 export interface AISettings {

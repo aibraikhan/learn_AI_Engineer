@@ -4,6 +4,8 @@ import type {
   AITestResponse,
   AuthStatusResponse,
   BackupImportResponse,
+  BossFilesResponse,
+  BossFileSaveResponse,
   BossVerifyResponse,
   DashboardResponse,
   DueReviewItem,
@@ -135,6 +137,15 @@ export const api = {
     request<ReviewCompleteResponse>(`/api/reviews/${encodeURIComponent(lessonId)}/complete`, {
       method: 'POST',
       body: JSON.stringify({ rating }),
+    }),
+
+  getBossFiles: (bossId: string) =>
+    request<BossFilesResponse>(`/api/boss/${encodeURIComponent(bossId)}/files`),
+
+  saveBossFile: (bossId: string, filename: string, content: string) =>
+    request<BossFileSaveResponse>(`/api/boss/${encodeURIComponent(bossId)}/files`, {
+      method: 'POST',
+      body: JSON.stringify({ filename, content }),
     }),
 
   verifyBoss: (bossId: string) =>

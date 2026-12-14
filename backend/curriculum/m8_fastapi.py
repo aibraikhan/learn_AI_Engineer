@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 MODULE: dict = {
-    "id": "m6-fastapi",
-    "order": 6,
-    "code": "M6",
+    "id": "m8-fastapi",
+    "order": 8,
+    "code": "M8",
+    "tier": "strong_junior",
     "title": "FastAPI Production Backend",
     "subtitle": "APIRouter, Pydantic v2, Dependency Injection, Bearer Auth, SSE-стриминг и Middleware",
-    "grade_unlocked": "L6: FastAPI Backend Engineer",
+    "grade_unlocked": "L4: Strong Junior: SQL & FastAPI",
     "skills": [
         "APIRouter & Pydantic v2 Contracts",
         "Dependency Injection (Depends) & Overrides",
@@ -16,11 +17,11 @@ MODULE: dict = {
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m6",
+        "id": "boss-m8",
         "title": "NexusAI Stage 4: FastAPI Gateway с Auth, DI и SSE",
         "workspace_dir": "student_workspace/nexus_ai/stage_4_api",
         "xp_reward": 300,
-        "description_markdown": """## Босс-проект M6 (Stage 4 NexusAI): NexusAI Production FastAPI Gateway
+        "description_markdown": """## Босс-проект M8 (Stage 4 NexusAI): NexusAI Production FastAPI Gateway
 
 Собери единый HTTP-шлюз для **NexusAI** в `student_workspace/nexus_ai/stage_4_api/`:
 
@@ -146,7 +147,7 @@ def test_sse_streaming_endpoint():
     },
     "lessons": [
         {
-            "id": "m6-l1-router-pydantic",
+            "id": "m8-l1-router-pydantic",
             "order": 1,
             "title": "APIRouter, Pydantic v2 контракты и HTTPException",
             "lesson_type": "python",
@@ -185,7 +186,7 @@ def test_sse_streaming_endpoint():
                 "ru_explanation": "APIRouter работает как мини-приложение FastAPI: задаёт общий prefix, теги для OpenAPI/Swagger и общие dependencies.",
             },
             "notebook_prompt": {
-                "note_number": "M6-01",
+                "note_number": "M8-01",
                 "title": "Граница валидации: Request Model vs Domain vs Response Model",
                 "what_to_draw": "Нарисуй 3 слоя: HTTP JSON -> CreateChatRequest (422 при ошибке) -> In-Memory/DB Store -> ChatResponse (201/200, фильтрует лишние поля).",
                 "why_it_matters": "Чёткая граница Pydantic-схем не даёт случайно утечь внутренним полям БД в API-ответ и избавляет от ручных if-проверок в хендлерах.",
@@ -346,7 +347,7 @@ def test_list_chats_isolated_per_app_instance():
             ],
         },
         {
-            "id": "m6-l2-depends-pagination",
+            "id": "m8-l2-depends-pagination",
             "order": 2,
             "title": "Dependency Injection (Depends): БД, конфиг и пагинация",
             "lesson_type": "python",
@@ -380,7 +381,7 @@ def test_list_chats_isolated_per_app_instance():
                 "ru_explanation": "FastAPI строит граф зависимостей (DAG) на каждый запрос, кеширует результат одной зависимости в рамках одного HTTP-запроса (use_cache=True) и поддерживает app.dependency_overrides для тестов.",
             },
             "notebook_prompt": {
-                "note_number": "M6-02",
+                "note_number": "M8-02",
                 "title": "Граф Depends и dependency_overrides",
                 "what_to_draw": "Нарисуй дерево: Request -> endpoint(db=Depends(get_db), pg=Depends(PaginationParams), cfg=Depends(get_settings)) и стрелку подмены dependency_overrides в тестах.",
                 "why_it_matters": "Без Depends тестирование эндпоинтов превращается в ад с глобальными переменными и утёкшими коннектами к базе.",
@@ -554,7 +555,7 @@ def test_dependency_overrides():
             ],
         },
         {
-            "id": "m6-l3-bearer-auth",
+            "id": "m8-l3-bearer-auth",
             "order": 3,
             "title": "Bearer Auth (HMAC/JWT) и разделение 401 vs 403",
             "lesson_type": "python",
@@ -597,7 +598,7 @@ def test_dependency_overrides():
                 "ru_explanation": "auto_error=False позволяет самому контролировать ответ 401 с заголовком WWW-Authenticate: Bearer вместо дефолтного 403, который в некоторых версиях FastAPI возвращал HTTPBearer.",
             },
             "notebook_prompt": {
-                "note_number": "M6-03",
+                "note_number": "M8-03",
                 "title": "401 Unauthorized vs 403 Forbidden + Timing-Safe Compare",
                 "what_to_draw": "Нарисуй два ветвления после HTTPBearer: нет/битый/просроченный токен -> 401; валидный токен, но role != admin -> 403; role == admin -> 200.",
                 "why_it_matters": "Путать 401 и 403 — частая ошибка в REST API, из-за которой фронтенд не понимает, нужно ли ему обновить токен (refresh) или показать экран «Нет доступа».",
@@ -841,7 +842,7 @@ def test_tampered_payload_fails_verify():
             ],
         },
         {
-            "id": "m6-l4-sse-streaming",
+            "id": "m8-l4-sse-streaming",
             "order": 4,
             "title": "Server-Sent Events (SSE) для стриминга токенов LLM",
             "lesson_type": "python",
@@ -887,7 +888,7 @@ data: [DONE]
                 "ru_explanation": "StreamingResponse принимает async generator (или sync generator) и отправляет чанки по сети сразу после каждого yield, не дожидаясь полного ответа LLM.",
             },
             "notebook_prompt": {
-                "note_number": "M6-04",
+                "note_number": "M8-04",
                 "title": "Формат фрейма SSE (data: ...\\n\\n)",
                 "what_to_draw": "Нарисуй HTTP response body с тремя чанками: `data: {\"index\":0,\"token\":\"Hi\"}\\n\\n` ... `data: [DONE]\\n\\n` и заголовки `Content-Type: text/event-stream` + `X-Accel-Buffering: no`.",
                 "why_it_matters": "Если забыть двойной \\n\\n или X-Accel-Buffering: no, фронтенд получит весь ответ одним куском через 10 секунд вместо плавной печати токенов.",
@@ -1060,7 +1061,7 @@ def test_unicode_tokens_preserved():
             ],
         },
         {
-            "id": "m6-l5-middleware-errors",
+            "id": "m8-l5-middleware-errors",
             "order": 5,
             "title": "HTTP Middleware (Request-ID, Timing) и единый формат ошибок",
             "lesson_type": "python",
@@ -1100,7 +1101,7 @@ def test_unicode_tokens_preserved():
                 "ru_explanation": "HTTP middleware оборачивает каждый запрос: код до await call_next(request) выполняется на входе, код после — на выходе при формировании response.",
             },
             "notebook_prompt": {
-                "note_number": "M6-05",
+                "note_number": "M8-05",
                 "title": "Middleware + request.state + Exception Handler",
                 "what_to_draw": "Нарисуй луковицу (onion model): Middleware (ставит request.state.request_id) -> Router -> DomainError -> ExceptionHandler (читает request.state.request_id) -> Middleware (добавляет X-Process-Time-Ms).",
                 "why_it_matters": "Позволяет клиенту прислать один Request-ID из UI ошибки и за 2 секунды найти полный стек логов в системе мониторинга.",
@@ -1306,6 +1307,247 @@ def test_valid_quota_and_echo():
                     "penalty_pct": 50,
                     "title": "Структура JSONResponse",
                     "content": "Оба обработчика должны возвращать `JSONResponse` со структурой `{'error': {'code': ..., 'message': ..., 'request_id': ...}}`.",
+                },
+            ],
+        },
+        {
+            "id": "m8-l6-fastapi-rbac-idor-guard",
+            "order": 6,
+            "title": "FastAPI Security Lab: Permission-Based RBAC и защита от IDOR (ABAC)",
+            "lesson_type": "python",
+            "difficulty": "advanced",
+            "xp": 165,
+            "estimated_minutes": 22,
+            "theory_markdown": """### OWASP API1 (BOLA/IDOR) и API5 (BFLA) в продакшн-FastAPI
+
+В реальных коммерческих сервисах (включая архитектуру самого **AI Engineer Forge**, см. `docs/RBAC_AND_SECURITY.md`) доступ проверяется в **два шага**:
+1. **RBAC через гранулярные разрешения (`require_permission`):** роут требует право (`"audit:read"` или `"progress:read"`), а не захардкоженное имя роли. Фабрика зависимостей `Depends(require_permission("audit:read"))` возвращает `401` без валидного токена и `403`, если права нет в наборе разрешений роли.
+2. **ABAC против IDOR (OWASP API1):** даже если у `student` есть право `"progress:read"`, он обязан видеть **только свой** `student_id`, а `mentor` — **только учеников своей когорты** (`student_id in actor.cohort_student_ids`). Чужой `student_id` обязан возвращать `403`!
+""",
+            "worked_example_markdown": """### Разобранный пример: фабрика `Depends(require_permission(...))`
+
+```python
+def require_permission(code: str):
+    def _dep(actor: Actor = Depends(get_current_actor)) -> Actor:
+        if code not in actor.permissions:
+            raise HTTPException(status_code=403, detail=f"Missing permission: {code}")
+        return actor
+    return _dep
+
+@app.get("/reports/{owner_id}")
+def get_report(owner_id: str, actor: Actor = Depends(require_permission("reports:read"))):
+    if actor.user_id != owner_id and "users:manage" not in actor.permissions:
+        raise HTTPException(status_code=403, detail="IDOR blocked")
+    return {"owner_id": owner_id, "viewer": actor.user_id}
+```
+
+**Трассировка запросов:**
+1. Без заголовка `X-User-Token` → `get_current_actor` кидает `401`.
+2. Токен `guest` (`permissions = {"curriculum:read"}`) на `/reports/u1` → `require_permission` кидает `403`.
+3. Токен `alice` (`user_id="alice"`) на `/reports/bob` → RBAC пройден, но ABAC-проверка `actor.user_id != owner_id` кидает **`403`**!
+""",
+            "official_docs": {
+                "title": "FastAPI Security & Dependencies + OWASP API Security Top 10",
+                "url": "https://fastapi.tiangolo.com/tutorial/dependencies/",
+                "signature": "def require_permission(code: str) -> Callable[..., Actor]",
+                "ru_explanation": "Фабрика зависимостей FastAPI (closure, возвращающая функцию с Depends) позволяет декларативно защищать каждый роут конкретным permission-кодом.",
+            },
+            "notebook_prompt": {
+                "note_number": "M8-06",
+                "title": "Разница между 401, RBAC 403 (BFLA) и ABAC 403 (IDOR/BOLA)",
+                "what_to_draw": "Нарисуй 3 шлагбаума перед обработчиком GET /students/{id}/progress: (1) AuthN 401 -> (2) RBAC permission 403 -> (3) ABAC owner/cohort check 403 -> (4) 200 OK.",
+                "why_it_matters": "IDOR (BOLA) — уязвимость №1 в рейтинге OWASP API Security Top 10; её проверяют на каждом Middle+ интервью по FastAPI и безопасности.",
+            },
+            "interview_trap": {
+                "question": "Чем проверка прав через `require_permission('audit:read')` лучше `if actor.role == 'admin'`?",
+                "ideal_answer": "При появлении новой роли (например, `security_officer` или `auditor`) не нужно искать и править десятки `if`-условий по всем роутерам — достаточно назначить нужное разрешение новой роли в таблице `role_permissions`, соблюдая принцип разделения обязанностей.",
+            },
+            "task_markdown": """Реализуйте фабрику `create_rbac_app() -> FastAPI` с permission-based RBAC и ABAC защитой от IDOR:
+
+Используйте встроенный словарь `TOKENS` и `ROLE_PERMISSIONS` из стартового кода:
+1. **`get_current_actor(x_user_token: str | None = Header(default=None)) -> Actor`**:
+   - Если заголовок отсутствует или токена нет в `TOKENS` → `HTTPException(status_code=401)`.
+2. **`require_permission(code: str)`**:
+   - Зависимость FastAPI: если `code` отсутствует в `actor.permissions` → `HTTPException(status_code=403)`.
+3. **Роуты приложения:**
+   - `GET /audit` — требует `"audit:read"`; возвращает `{"ok": True, "actor": actor.user_id}`.
+   - `GET /students/{student_id}/progress` — требует `"progress:read"` + **ABAC**: доступ разрешён, только если:
+     - `actor.user_id == student_id`, ИЛИ
+     - `"users:manage"` в `actor.permissions`, ИЛИ
+     - `"progress:read:cohort"` в `actor.permissions` и `student_id in actor.cohort_student_ids`.
+     Иначе → `HTTPException(status_code=403, detail="IDOR blocked")`.
+     При успехе возвращает `{"student_id": student_id, "xp": STUDENT_XP.get(student_id, 0), "viewer": actor.user_id}`.
+""",
+            "starter_code": """from dataclasses import dataclass
+from fastapi import Depends, FastAPI, Header, HTTPException
+
+
+@dataclass(frozen=True)
+class Actor:
+    user_id: str
+    role: str
+    permissions: frozenset[str]
+    cohort_student_ids: frozenset[str]
+
+
+ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
+    "guest": frozenset({"curriculum:read"}),
+    "student": frozenset({"curriculum:read", "progress:read"}),
+    "mentor": frozenset({"curriculum:read", "progress:read", "progress:read:cohort"}),
+    "admin": frozenset({"curriculum:read", "progress:read", "progress:read:cohort", "users:manage", "audit:read"}),
+}
+
+TOKENS: dict[str, tuple[str, str, frozenset[str]]] = {
+    "tok-guest": ("guest-1", "guest", frozenset()),
+    "tok-alice": ("alice", "student", frozenset()),
+    "tok-bob": ("bob", "student", frozenset()),
+    "tok-mentor": ("mentor-1", "mentor", frozenset({"alice"})),
+    "tok-admin": ("admin-1", "admin", frozenset()),
+}
+
+STUDENT_XP: dict[str, int] = {"alice": 320, "bob": 140}
+
+
+def create_rbac_app() -> FastAPI:
+    app = FastAPI()
+
+    # Шаг 1: реализуй зависимость get_current_actor(x_user_token: str | None = Header(default=None)) -> Actor (401 при невалидном токене)
+    # Шаг 2: реализуй фабрику require_permission(code: str) -> 403 при отсутствии права
+    # Шаг 3: реализуй GET /audit (требует 'audit:read') и GET /students/{student_id}/progress (RBAC + ABAC защита от IDOR)
+    return app
+""",
+            "reference_solution": """from dataclasses import dataclass
+from fastapi import Depends, FastAPI, Header, HTTPException
+
+
+@dataclass(frozen=True)
+class Actor:
+    user_id: str
+    role: str
+    permissions: frozenset[str]
+    cohort_student_ids: frozenset[str]
+
+
+ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
+    "guest": frozenset({"curriculum:read"}),
+    "student": frozenset({"curriculum:read", "progress:read"}),
+    "mentor": frozenset({"curriculum:read", "progress:read", "progress:read:cohort"}),
+    "admin": frozenset({"curriculum:read", "progress:read", "progress:read:cohort", "users:manage", "audit:read"}),
+}
+
+TOKENS: dict[str, tuple[str, str, frozenset[str]]] = {
+    "tok-guest": ("guest-1", "guest", frozenset()),
+    "tok-alice": ("alice", "student", frozenset()),
+    "tok-bob": ("bob", "student", frozenset()),
+    "tok-mentor": ("mentor-1", "mentor", frozenset({"alice"})),
+    "tok-admin": ("admin-1", "admin", frozenset()),
+}
+
+STUDENT_XP: dict[str, int] = {"alice": 320, "bob": 140}
+
+
+def create_rbac_app() -> FastAPI:
+    app = FastAPI()
+
+    def get_current_actor(x_user_token: str | None = Header(default=None)) -> Actor:
+        if not x_user_token or x_user_token not in TOKENS:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        uid, role, cohort = TOKENS[x_user_token]
+        return Actor(
+            user_id=uid,
+            role=role,
+            permissions=ROLE_PERMISSIONS[role],
+            cohort_student_ids=cohort,
+        )
+
+    def require_permission(code: str):
+        def _checker(actor: Actor = Depends(get_current_actor)) -> Actor:
+            if code not in actor.permissions:
+                raise HTTPException(status_code=403, detail=f"Missing permission: {code}")
+            return actor
+
+        return _checker
+
+    @app.get("/audit")
+    def read_audit(actor: Actor = Depends(require_permission("audit:read"))):
+        return {"ok": True, "actor": actor.user_id}
+
+    @app.get("/students/{student_id}/progress")
+    def read_student_progress(
+        student_id: str,
+        actor: Actor = Depends(require_permission("progress:read")),
+    ):
+        allowed = (
+            actor.user_id == student_id
+            or "users:manage" in actor.permissions
+            or (
+                "progress:read:cohort" in actor.permissions
+                and student_id in actor.cohort_student_ids
+            )
+        )
+        if not allowed:
+            raise HTTPException(status_code=403, detail="IDOR blocked")
+        return {
+            "student_id": student_id,
+            "xp": STUDENT_XP.get(student_id, 0),
+            "viewer": actor.user_id,
+        }
+
+    return app
+""",
+            "test_code": """from fastapi.testclient import TestClient
+from solution import create_rbac_app
+
+
+def test_authn_401_and_rbac_audit_403():
+    client = TestClient(create_rbac_app())
+    assert client.get("/audit").status_code == 401
+    assert client.get("/audit", headers={"X-User-Token": "invalid"}).status_code == 401
+    assert client.get("/audit", headers={"X-User-Token": "tok-guest"}).status_code == 403
+    assert client.get("/audit", headers={"X-User-Token": "tok-alice"}).status_code == 403
+    assert client.get("/audit", headers={"X-User-Token": "tok-mentor"}).status_code == 403
+    ok = client.get("/audit", headers={"X-User-Token": "tok-admin"})
+    assert ok.status_code == 200 and ok.json() == {"ok": True, "actor": "admin-1"}
+
+
+def test_abac_idor_and_cohort_boundaries():
+    client = TestClient(create_rbac_app())
+    # Guest lacks progress:read
+    assert client.get("/students/alice/progress", headers={"X-User-Token": "tok-guest"}).status_code == 403
+
+    # Alice sees self (200), blocked on Bob (403 IDOR)
+    own = client.get("/students/alice/progress", headers={"X-User-Token": "tok-alice"})
+    assert own.status_code == 200 and own.json()["xp"] == 320
+    assert client.get("/students/bob/progress", headers={"X-User-Token": "tok-alice"}).status_code == 403
+
+    # Mentor sees Alice (in cohort), blocked on Bob (outside cohort)
+    m_ok = client.get("/students/alice/progress", headers={"X-User-Token": "tok-mentor"})
+    assert m_ok.status_code == 200 and m_ok.json()["viewer"] == "mentor-1"
+    assert client.get("/students/bob/progress", headers={"X-User-Token": "tok-mentor"}).status_code == 403
+
+    # Admin sees any student via users:manage
+    a_ok = client.get("/students/bob/progress", headers={"X-User-Token": "tok-admin"})
+    assert a_ok.status_code == 200 and a_ok.json()["xp"] == 140
+""",
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Заголовок X-User-Token в FastAPI",
+                    "content": "Параметр `x_user_token: str | None = Header(default=None)` автоматически считывает HTTP-заголовок `X-User-Token`. Если он пуст или отсутствует в `TOKENS` — кидай `HTTPException(status_code=401)`.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "Фабрика require_permission",
+                    "content": "Функция `require_permission(code)` должна возвращать внутреннюю функцию `_checker(actor: Actor = Depends(get_current_actor))`, которая проверяет `code not in actor.permissions` и кидает `403`.",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Условие ABAC для /students/{student_id}/progress",
+                    "content": "Разрешай доступ только если `actor.user_id == student_id or 'users:manage' in actor.permissions or ('progress:read:cohort' in actor.permissions and student_id in actor.cohort_student_ids)`.",
                 },
             ],
         },

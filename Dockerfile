@@ -11,7 +11,7 @@ FROM python:3.12-slim AS python-builder
 WORKDIR /build/backend
 RUN python -m venv /opt/venv
 COPY backend/requirements.txt ./
-RUN /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+RUN /opt/venv/bin/pip install --no-cache-dir --default-timeout=120 --retries=5 -r requirements.txt
 
 # Stage 3: Minimal non-root runtime
 FROM python:3.12-slim AS runtime

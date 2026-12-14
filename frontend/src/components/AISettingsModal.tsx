@@ -109,13 +109,13 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({ onClose, onSav
     {
       id: 'mock',
       title: 'Mock (Offline)',
-      desc: 'Детерминированный локальный движок для модулей M1–M7 и автотестов без интернета.',
+      desc: 'Детерминированный локальный движок для модулей M1–M9 и автотестов без интернета.',
       note: 'Бесплатно · без настроек',
     },
     {
       id: 'gemini',
       title: 'Google AI Studio (Gemini)',
-      desc: 'Облачный API с бесплатным тарифом для живых экспериментов в модулях M8–M10.',
+      desc: 'Облачный API с бесплатным тарифом для живых экспериментов в модулях M10–M15.',
       note: 'Free Tier API Key',
     },
     {
@@ -128,8 +128,8 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({ onClose, onSav
 
   return (
     <ModalDialog
-      title="AI-движок и подключение моделей (M8–M10)"
-      subtitle="Для M1–M7 ключи не нужны. В M8+ можно подключить Gemini AI Studio или локальный GGUF."
+      title="AI-движок и подключение моделей (M10–M15)"
+      subtitle="Для M1–M9 ключи не нужны. В M10+ можно подключить Gemini AI Studio или локальный GGUF."
       maxWidthClass="max-w-4xl"
       onClose={onClose}
       footer={
@@ -213,7 +213,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({ onClose, onSav
           <div className="space-y-4">
             {settings.mode === 'mock' && (
               <p className="text-[0.9375rem] text-[var(--text-secondary)]">
-                Активен детерминированный режим Mock: все практические уроки и 10 проектов модулей проверяются локально без расхода токенов и без внешних ключей.
+                Активен детерминированный режим Mock: все практические уроки и все проекты модулей проверяются локально без расхода токенов и без внешних ключей.
               </p>
             )}
 

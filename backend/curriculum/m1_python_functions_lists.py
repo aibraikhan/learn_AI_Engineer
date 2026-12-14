@@ -4,6 +4,7 @@ MODULE: dict = {
     "id": "m1-python-functions-lists",
     "order": 1,
     "code": "M1",
+    "tier": "junior",
     "title": "Python с нуля I: Функции, списки и циклы",
     "subtitle": "Учимся писать функции с return (вместо print), управлять списками, делать срезы и перебирать данные в циклах — шаг за шагом.",
     "grade_unlocked": "L1: Python Foundations I",

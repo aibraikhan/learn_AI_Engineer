@@ -1,12 +1,13 @@
-"""Module 4: Async Python, Event Loop, Rate Limiting, Streaming & Queue Pipelines."""
+"""Module 6: Async Python, Event Loop, Rate Limiting, Streaming & Queue Pipelines."""
 
 MODULE: dict = {
-    "id": "m4-async-python",
-    "order": 4,
-    "code": "M4",
+    "id": "m6-async-python",
+    "order": 6,
+    "code": "M6",
+    "tier": "strong_junior",
     "title": "Async Python & Concurrency",
     "subtitle": "Корутины, Event Loop, asyncio.gather, Semaphore, Async Generators, Timeouts и Producer-Consumer очереди — основа высоконагруженных AI-бэкендов.",
-    "grade_unlocked": "L4: Async Systems Engineer",
+    "grade_unlocked": "L3: Strong Junior: Core & Async",
     "skills": [
         "async/await & Event Loop",
         "asyncio.gather & Fan-Out",
@@ -17,7 +18,7 @@ MODULE: dict = {
     ],
     "ai_setup_required": "none",
     "boss": {
-        "id": "boss-m4",
+        "id": "boss-m6",
         "title": "NexusAI Stage 2: Async Batch Ingestor & Token Streamer",
         "workspace_dir": "student_workspace/nexus_ai/stage_2_async",
         "xp_reward": 300,
@@ -25,7 +26,7 @@ MODULE: dict = {
         "description_markdown": (
             "### Миссия Stage 2 — Асинхронный конвейер NexusAI\n\n"
             "Синхронная обработка 100 документов по 1 сек займёт 100 секунд. "
-            "На этом этапе (модуль M4) ты превращаешь ядро **NexusAI** в неблокирующий асинхронный сервис с ограничением конкурентности, таймаутами и потоковой передачей токенов.\n\n"
+            "На этом этапе (модуль M6) ты превращаешь ядро **NexusAI** в неблокирующий асинхронный сервис с ограничением конкурентности, таймаутами и потоковой передачей токенов.\n\n"
             "#### Что нужно реализовать в `student_workspace/nexus_ai/stage_2_async/`:\n"
             "1. **`ingestor.py`**:\n"
             "   - `class AsyncDocumentIngestor`:\n"
@@ -152,7 +153,7 @@ def test_stream_through_queue_transforms_and_cleans_up():
     },
     "lessons": [
         {
-            "id": "m4-l1-coroutines-gather",
+            "id": "m6-l1-coroutines-gather",
             "order": 1,
             "title": "Корутины (async/await) и конкурентный fan-out через asyncio.gather",
             "lesson_type": "python",
@@ -194,7 +195,7 @@ def test_stream_through_queue_transforms_and_cleans_up():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M4-01",
+                "note_number": "M6-01",
                 "title": "Sequential await vs asyncio.gather Fan-Out",
                 "what_to_draw": (
                     "Нарисуй две временные диаграммы (Gantt chart): вверху 4 последовательных запроса `T1 -> T2 -> T3 -> T4` (сумма задержек), "
@@ -359,7 +360,7 @@ def test_measure_fanout_empty():
             ],
         },
         {
-            "id": "m4-l2-semaphore-rate-limit",
+            "id": "m6-l2-semaphore-rate-limit",
             "order": 2,
             "title": "Контроль нагрузки: asyncio.Semaphore для Rate Limiting",
             "lesson_type": "python",
@@ -401,7 +402,7 @@ def test_measure_fanout_empty():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M4-02",
+                "note_number": "M6-02",
                 "title": "Bounded Fan-Out with asyncio.Semaphore",
                 "what_to_draw": (
                     "Нарисуй 10 входящих задач, перед которыми стоит шлюз `Semaphore(3)` с 3 слотами: "
@@ -567,7 +568,7 @@ def test_bounded_gather_concurrency_one_is_serial():
             ],
         },
         {
-            "id": "m4-l3-async-generators",
+            "id": "m6-l3-async-generators",
             "order": 3,
             "title": "Async Generators (async def + yield) для стриминга токенов",
             "lesson_type": "python",
@@ -604,7 +605,7 @@ def test_bounded_gather_concurrency_one_is_serial():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M4-03",
+                "note_number": "M6-03",
                 "title": "Async Generator Token Pipeline",
                 "what_to_draw": (
                     "Нарисуй цепочку `LLM Socket -> raw_stream (async def + yield) -> filter_token_stream (skip empty / break on stop_token) -> SSE client`."
@@ -755,7 +756,7 @@ def test_collect_stream_text_empty_and_populated():
             ],
         },
         {
-            "id": "m4-l4-timeouts-error-isolation",
+            "id": "m6-l4-timeouts-error-isolation",
             "order": 4,
             "title": "Timeouts (asyncio.wait_for) и изоляция сбоев (return_exceptions=True)",
             "lesson_type": "python",
@@ -792,7 +793,7 @@ def test_collect_stream_text_empty_and_populated():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M4-04",
+                "note_number": "M6-04",
                 "title": "Timeout Guard + Error Isolation Pattern",
                 "what_to_draw": (
                     "Нарисуй 4 задачи: две успешные, одна упала с `RuntimeError`, одна зависла и отсечена `wait_for(timeout)`. "
@@ -960,7 +961,7 @@ def test_resilient_batch_isolates_exception_and_timeout():
             ],
         },
         {
-            "id": "m4-l5-async-queue-pipeline",
+            "id": "m6-l5-async-queue-pipeline",
             "order": 5,
             "title": "Producer-Consumer конвейер на asyncio.Queue и Sentinel Shutdown",
             "lesson_type": "python",
@@ -1001,7 +1002,7 @@ def test_resilient_batch_isolates_exception_and_timeout():
                 ),
             },
             "notebook_prompt": {
-                "note_number": "M4-05",
+                "note_number": "M6-05",
                 "title": "Bounded asyncio.Queue & Sentinel Shutdown",
                 "what_to_draw": (
                     "Нарисуй Producer -> `Queue(maxsize=4)` -> 3 Worker Tasks. "

@@ -8,7 +8,8 @@ import secrets
 import sqlite3
 from typing import Any
 
-from .. import db
+from ..db.engine import DEFAULT_OWNER_ID, utc_now_iso
+from ..repositories import progress_repo
 
 GENESIS_HASH = "0" * 64
 
@@ -49,7 +50,7 @@ def hash_actor_ip(secret: bytes, client_ip: str) -> str:
     return hmac.new(secret, ip_str.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
 
 
-def _compute_entry_hmac(
+def _compute_entry_hmac_v1(
     secret: bytes,
     *,
     seq: int,
@@ -68,6 +69,27 @@ def _compute_entry_hmac(
     return hmac.new(secret, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+def _compute_entry_hmac(
+    secret: bytes,
+    *,
+    seq: int,
+    timestamp: str,
+    event_type: str,
+    actor_user_id: str,
+    actor_role: str,
+    actor_ip_hash: str,
+    target_id: str,
+    payload_sha256: str,
+    details_json: str,
+    prev_hash: str,
+) -> str:
+    canonical = (
+        f"v2|{seq}|{timestamp}|{event_type}|{actor_user_id}|{actor_role}|{actor_ip_hash}|"
+        f"{target_id}|{payload_sha256}|{details_json}|{prev_hash}"
+    )
+    return hmac.new(secret, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
 def append_audit_event(
     conn: sqlite3.Connection,
     *,
@@ -76,6 +98,8 @@ def append_audit_event(
     target_id: str = "",
     payload_bytes: bytes = b"",
     details: dict[str, Any] | None = None,
+    actor_user_id: str = DEFAULT_OWNER_ID,
+    actor_role: str = "owner",
 ) -> dict[str, Any]:
     secret = get_signing_secret(conn)
     row = conn.execute(
@@ -84,7 +108,7 @@ def append_audit_event(
     next_seq = (int(row["seq"]) + 1) if row is not None else 1
     prev_hash = str(row["entry_hmac"]) if row is not None else GENESIS_HASH
 
-    timestamp = db.utc_now_iso()
+    timestamp = utc_now_iso()
     actor_ip_hash = hash_actor_ip(secret, client_ip)
     payload_sha256 = hashlib.sha256(payload_bytes).hexdigest()
     details_json = json.dumps(details or {}, sort_keys=True, ensure_ascii=False)
@@ -93,6 +117,8 @@ def append_audit_event(
         seq=next_seq,
         timestamp=timestamp,
         event_type=event_type,
+        actor_user_id=actor_user_id,
+        actor_role=actor_role,
         actor_ip_hash=actor_ip_hash,
         target_id=target_id,
         payload_sha256=payload_sha256,
@@ -103,14 +129,16 @@ def append_audit_event(
     conn.execute(
         """
         INSERT INTO audit_chain (
-            seq, timestamp, event_type, actor_ip_hash, target_id,
-            payload_sha256, details_json, prev_hash, entry_hmac
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            seq, timestamp, event_type, actor_user_id, actor_role, actor_ip_hash,
+            target_id, payload_sha256, details_json, prev_hash, entry_hmac
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             next_seq,
             timestamp,
             event_type,
+            actor_user_id,
+            actor_role,
             actor_ip_hash,
             target_id,
             payload_sha256,
@@ -124,6 +152,8 @@ def append_audit_event(
         "seq": next_seq,
         "timestamp": timestamp,
         "event_type": event_type,
+        "actor_user_id": actor_user_id,
+        "actor_role": actor_role,
         "actor_ip_hash": actor_ip_hash,
         "target_id": target_id,
         "payload_sha256": payload_sha256,
@@ -144,9 +174,12 @@ def verify_audit_chain(conn: sqlite3.Connection, limit: int = 50) -> dict[str, A
     parsed_events: list[dict[str, Any]] = []
 
     for expected_seq, row in enumerate(rows, start=1):
+        row_keys = set(row.keys())
         seq = int(row["seq"])
         timestamp = str(row["timestamp"])
         event_type = str(row["event_type"])
+        actor_user_id = str(row["actor_user_id"]) if "actor_user_id" in row_keys else DEFAULT_OWNER_ID
+        actor_role = str(row["actor_role"]) if "actor_role" in row_keys else "owner"
         actor_ip_hash = str(row["actor_ip_hash"])
         target_id = str(row["target_id"])
         payload_sha256 = str(row["payload_sha256"])
@@ -154,20 +187,36 @@ def verify_audit_chain(conn: sqlite3.Connection, limit: int = 50) -> dict[str, A
         prev_hash = str(row["prev_hash"])
         entry_hmac = str(row["entry_hmac"])
 
-        expected_hmac = _compute_entry_hmac(
+        expected_v2 = _compute_entry_hmac(
             secret,
             seq=seq,
             timestamp=timestamp,
             event_type=event_type,
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
             actor_ip_hash=actor_ip_hash,
             target_id=target_id,
             payload_sha256=payload_sha256,
             details_json=details_json,
             prev_hash=prev_hash,
         )
+        mac_ok = hmac.compare_digest(entry_hmac, expected_v2)
+        if not mac_ok and actor_user_id == DEFAULT_OWNER_ID and actor_role == "owner":
+            # Backward-compatible verification for pre-Phase-2 audit rows
+            expected_v1 = _compute_entry_hmac_v1(
+                secret,
+                seq=seq,
+                timestamp=timestamp,
+                event_type=event_type,
+                actor_ip_hash=actor_ip_hash,
+                target_id=target_id,
+                payload_sha256=payload_sha256,
+                details_json=details_json,
+                prev_hash=prev_hash,
+            )
+            mac_ok = hmac.compare_digest(entry_hmac, expected_v1)
 
         link_ok = seq == expected_seq and hmac.compare_digest(prev_hash, expected_prev)
-        mac_ok = hmac.compare_digest(entry_hmac, expected_hmac)
         if chain_valid and (not link_ok or not mac_ok):
             chain_valid = False
             broken_at_seq = seq
@@ -185,6 +234,8 @@ def verify_audit_chain(conn: sqlite3.Connection, limit: int = 50) -> dict[str, A
                 "seq": seq,
                 "timestamp": timestamp,
                 "event_type": event_type,
+                "actor_user_id": actor_user_id,
+                "actor_role": actor_role,
                 "actor_ip_hash": actor_ip_hash,
                 "target_id": target_id,
                 "payload_sha256": payload_sha256,
@@ -204,15 +255,49 @@ def verify_audit_chain(conn: sqlite3.Connection, limit: int = 50) -> dict[str, A
     }
 
 
-def export_signed_backup(conn: sqlite3.Connection) -> dict[str, Any]:
+def export_signed_backup(
+    conn: sqlite3.Connection,
+    *,
+    user_id: str = DEFAULT_OWNER_ID,
+) -> dict[str, Any]:
     secret = get_signing_secret(conn)
     payload = {
-        "profile": db.get_profile_row(conn),
-        "lesson_progress": [dict(r) for r in conn.execute("SELECT * FROM lesson_progress ORDER BY lesson_id ASC").fetchall()],
-        "notebook_entries": [dict(r) for r in conn.execute("SELECT * FROM notebook_entries ORDER BY lesson_id ASC").fetchall()],
-        "reviews": [dict(r) for r in conn.execute("SELECT * FROM reviews ORDER BY lesson_id ASC").fetchall()],
-        "boss_progress": [dict(r) for r in conn.execute("SELECT * FROM boss_progress ORDER BY boss_id ASC").fetchall()],
-        "achievements": [dict(r) for r in conn.execute("SELECT * FROM achievements ORDER BY id ASC").fetchall()],
+        "profile": progress_repo.get_profile_row(conn, user_id=user_id),
+        "lesson_progress": [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM user_lesson_progress WHERE user_id = ? ORDER BY lesson_id ASC",
+                (user_id,),
+            ).fetchall()
+        ],
+        "notebook_entries": [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM user_notebook_entries WHERE user_id = ? ORDER BY lesson_id ASC",
+                (user_id,),
+            ).fetchall()
+        ],
+        "reviews": [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM user_reviews WHERE user_id = ? ORDER BY lesson_id ASC",
+                (user_id,),
+            ).fetchall()
+        ],
+        "boss_progress": [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM user_boss_progress WHERE user_id = ? ORDER BY boss_id ASC",
+                (user_id,),
+            ).fetchall()
+        ],
+        "achievements": [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM user_achievements WHERE user_id = ? ORDER BY id ASC",
+                (user_id,),
+            ).fetchall()
+        ],
     }
     canonical_bytes = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
@@ -222,7 +307,7 @@ def export_signed_backup(conn: sqlite3.Connection) -> dict[str, Any]:
 
     return {
         "version": "1.0",
-        "exported_at": db.utc_now_iso(),
+        "exported_at": utc_now_iso(),
         "key_fingerprint": hashlib.sha256(secret).hexdigest()[:12],
         "payload": payload,
         "payload_sha256": payload_sha256,
@@ -235,6 +320,8 @@ def import_signed_backup(
     envelope: dict[str, Any],
     *,
     client_ip: str = "local",
+    user_id: str = DEFAULT_OWNER_ID,
+    actor_role: str = "owner",
 ) -> dict[str, Any]:
     if not isinstance(envelope, dict):
         raise ValueError("Invalid backup envelope format.")
@@ -260,18 +347,24 @@ def import_signed_backup(
     if not isinstance(profile, dict):
         raise ValueError("Backup payload missing valid profile object.")
 
-    conn.execute("DELETE FROM lesson_progress")
-    conn.execute("DELETE FROM notebook_entries")
-    conn.execute("DELETE FROM reviews")
-    conn.execute("DELETE FROM boss_progress")
-    conn.execute("DELETE FROM achievements")
+    conn.execute("DELETE FROM user_lesson_progress WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM user_notebook_entries WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM user_reviews WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM user_boss_progress WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM user_achievements WHERE user_id = ?", (user_id,))
 
     conn.execute(
         """
-        INSERT OR REPLACE INTO profile (id, xp, streak_days, last_activity_date, pure_brain_count)
-        VALUES (1, ?, ?, ?, ?)
+        INSERT INTO user_profiles (user_id, xp, streak_days, last_activity_date, pure_brain_count)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            xp = excluded.xp,
+            streak_days = excluded.streak_days,
+            last_activity_date = excluded.last_activity_date,
+            pure_brain_count = excluded.pure_brain_count
         """,
         (
+            user_id,
             int(profile.get("xp", 0)),
             int(profile.get("streak_days", 0)),
             profile.get("last_activity_date"),
@@ -283,13 +376,14 @@ def import_signed_backup(
     for row in lessons:
         conn.execute(
             """
-            INSERT INTO lesson_progress (
-                lesson_id, status, saved_code, attempts, best_xp,
+            INSERT INTO user_lesson_progress (
+                user_id, lesson_id, status, saved_code, attempts, best_xp,
                 unlocked_hint_levels, solution_unlocked, clean_slate_required,
                 completed_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 row["lesson_id"],
                 row.get("status", "not_started"),
                 row.get("saved_code"),
@@ -307,11 +401,12 @@ def import_signed_backup(
     for row in notebooks:
         conn.execute(
             """
-            INSERT INTO notebook_entries (
-                lesson_id, completed, notebook_page, personal_summary, xp_awarded, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO user_notebook_entries (
+                user_id, lesson_id, completed, notebook_page, personal_summary, xp_awarded, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 row["lesson_id"],
                 int(row.get("completed", 0)),
                 row.get("notebook_page", ""),
@@ -325,10 +420,11 @@ def import_signed_backup(
     for row in reviews:
         conn.execute(
             """
-            INSERT INTO reviews (lesson_id, due_at, interval_days, ease_factor, reps, last_reviewed_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO user_reviews (user_id, lesson_id, due_at, interval_days, ease_factor, reps, last_reviewed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 row["lesson_id"],
                 row["due_at"],
                 int(row.get("interval_days", 1)),
@@ -342,10 +438,11 @@ def import_signed_backup(
     for row in bosses:
         conn.execute(
             """
-            INSERT INTO boss_progress (boss_id, completed, xp_awarded, completed_at)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO user_boss_progress (user_id, boss_id, completed, xp_awarded, completed_at)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 row["boss_id"],
                 int(row.get("completed", 0)),
                 int(row.get("xp_awarded", 0)),
@@ -356,8 +453,8 @@ def import_signed_backup(
     achievements = payload.get("achievements") or []
     for row in achievements:
         conn.execute(
-            "INSERT INTO achievements (id, unlocked_at) VALUES (?, ?)",
-            (row["id"], row["unlocked_at"]),
+            "INSERT INTO user_achievements (user_id, id, unlocked_at) VALUES (?, ?, ?)",
+            (user_id, row["id"], row["unlocked_at"]),
         )
 
     append_audit_event(
@@ -366,6 +463,8 @@ def import_signed_backup(
         client_ip=client_ip,
         target_id="backup",
         payload_bytes=canonical_bytes,
+        actor_user_id=user_id,
+        actor_role=actor_role,
         details={
             "lessons_restored": len(lessons),
             "notebooks_restored": len(notebooks),

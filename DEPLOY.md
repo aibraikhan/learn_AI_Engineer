@@ -45,13 +45,13 @@
    ```
 2. Нажми в GitHub: **Code → Codespaces → Create codespace on main**.
 3. Контейнер поднимется автоматически по `.devcontainer/devcontainer.json` (порты имеют `"visibility": "private"` — открываются **только под твоим GitHub-аккаунтом с 2FA**).
-4. Запусти `./start.sh` в терминале Codespace. Плюс этого варианта: в браузере открыты и сайт, и папка `student_workspace/nexus_ai/` для Босс-проектов!
+4. Запусти `./start.sh` в терминале Codespace. Плюс этого варианта: в браузере открыты и сайт, и все 15 Boss-проектов (`student_workspace/foundations_m1..m4` + `student_workspace/nexus_ai/stage_1..11`)! В `.devcontainer/devcontainer.json` настроены увеличенные таймауты и ретраи `pip` (`--default-timeout=120 --retries=10`) для стабильной установки зависимостей.
 
 ---
 
 ## Вариант 2 (Постоянная ссылка 24/7 для браузера): Деплой защищённого Docker-контейнера
 
-Подходит, если хочешь открывать сайт с рабочего ПК или телефона по HTTPS-ссылке (в этом режиме доступны все 40 уроков, SQL, AI Playground, тетрадь, FSRS и бэкапы).
+Подходит, если хочешь открывать сайт с рабочего ПК или телефона по HTTPS-ссылке (в этом режиме доступны все 93 урока по 4 уровням Junior → Senior, встроенный веб-редактор файлов Boss-проектов, SQL, офлайн-разбор ошибок, AI Playground, тетрадь, FSRS и бэкапы). Подробная модель угроз и реализованный RBAC/ABAC описаны в [`docs/RBAC_AND_SECURITY.md`](./docs/RBAC_AND_SECURITY.md).
 
 ### Способ A: Fly.io (бесплатный/дешёвый старт + HTTPS + постоянный диск `/data`)
 1. Установи `flyctl` на MacBook и залогинься: `brew install flyctl && fly auth login`.
