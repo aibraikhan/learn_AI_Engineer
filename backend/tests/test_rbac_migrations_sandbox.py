@@ -372,7 +372,7 @@ def test_readiness_request_id_and_sandbox_executors(
         assert body["status"] == "ready"
         assert body["migrations_applied"] >= 3
         assert body["modules_loaded"] == 15
-        assert body["lessons_loaded"] == 93
+        assert body["lessons_loaded"] == 103
 
         # Unsafe request id header is replaced with a freshly generated ID
         unsafe = client.get("/api/health", headers={"X-Request-ID": "bad\r\nid/../../"})

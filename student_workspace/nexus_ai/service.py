@@ -15,7 +15,7 @@ STAGE_REGISTRY: tuple[dict[str, Any], ...] = (
     {"stage": 5, "module": "M9", "dir": "stage_5_docker", "files": ("config.py", "rate_limiter.py", "Dockerfile", "docker-compose.yml")},
     {"stage": 6, "module": "M10", "dir": "stage_6_llm", "files": ("gateway.py", "tools.py")},
     {"stage": 7, "module": "M11", "dir": "stage_7_rag", "files": ("chunker.py", "hybrid_search.py")},
-    {"stage": 8, "module": "M12", "dir": "stage_8_agents_mcp", "files": ("agent.py", "mcp_server.py", "evals.py")},
+    {"stage": 8, "module": "M12", "dir": "stage_8_agents_mcp", "files": ("agent.py", "mcp_server.py", "evals.py", "messenger_crm.py")},
     {"stage": 9, "module": "M13", "dir": "stage_9_vllm_harness", "files": ("harness.py", "batch_ugc.py")},
     {"stage": 10, "module": "M14", "dir": "stage_10_lora_dpo", "files": ("lora_math.py", "dataset_pipeline.py")},
     {"stage": 11, "module": "M15", "dir": "stage_11_red_team", "files": ("redteam_scanner.py", "gpu_router.py")},

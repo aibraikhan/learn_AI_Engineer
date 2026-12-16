@@ -8,7 +8,7 @@ MODULE: dict = {
     "code": "M14",
     "tier": "senior",
     "title": "Fine-Tuning (LoRA / QLoRA / DPO) и Датасет-инженерия",
-    "subtitle": "Когда промпта и RAG недостаточно: чистка SFT-датасетов от утечек, математика LoRA-матриц, 4-bit QLoRA бюджет VRAM, выравнивание через DPO и гейт против catastrophic forgetting.",
+    "subtitle": "От механики Self-Attention (QKᵀ/√d) и выбора Classical ML vs LLM до чистки SFT-датасетов от утечек, математики LoRA-матриц, 4-bit QLoRA бюджета VRAM, выравнивания через DPO и гейта против catastrophic forgetting.",
     "grade_unlocked": "L8: Senior: Open-Weights & LoRA",
     "skills": [
         "SFT Dataset Dedup & Leakage Guard",
@@ -16,6 +16,8 @@ MODULE: dict = {
         "QLoRA Block Quantization & VRAM",
         "DPO Preference Loss",
         "Adapter Promotion & Forgetting Gate",
+        "Scaled Dot-Product Self-Attention & Causal Masking",
+        "Binary ML Metrics (Precision/Recall/F1/ROC-AUC) & Classical ML vs LLM Gate",
     ],
     "ai_setup_required": "optional_gemini_or_gguf",
     "boss": {
@@ -1058,6 +1060,487 @@ def test_sft_curation_and_forgetting_gate():
                 {"level": 1, "penalty_pct": 15, "title": "Приоритет RAG для свежих фактов", "content": "Проверяйте `if needs_fresh_facts: return 'rag'` самым первым условием, даже если датасетов много."},
                 {"level": 2, "penalty_pct": 30, "title": "Знак падения general-метрик", "content": "Падение считается как `base_score - adapter_score`: положительное значение означает регрессию относительно базы."},
                 {"level": 3, "penalty_pct": 50, "title": "Допуск чисел с плавающей точкой", "content": "Используйте `drop > max_general_drop + 1e-9` и `avg_domain_gain + 1e-9 >= min_domain_gain`, чтобы избежать артефактов двоичного округления `0.68 - 0.66 = 0.020000000000000018`."},
+            ],
+        },
+        {
+            "id": "m14-l6-transformers-attention-classical-ml-gate",
+            "order": 6,
+            "title": "Self-Attention под капотом (QKᵀ/√d) и выбор Classical ML vs LLM",
+            "lesson_type": "python",
+            "xp": 155,
+            "estimated_minutes": 28,
+            "difficulty": "advanced",
+            "theory_markdown": """### Две опоры Senior AI Engineer: механика Transformer и инженерный отказ от лишней LLM
+
+#### 1. Scaled Dot-Product Self-Attention (`QKᵀ / √d_k`) и Causal Mask
+Сердце любого современного трансформера — операция `torch.nn.functional.scaled_dot_product_attention` ([PyTorch Docs](https://pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html)):
+
+$$\\text{Attention}(Q, K, V) = \\text{softmax}\\!\\left(\\frac{QK^T}{\\sqrt{d_k}} + M\\right)V$$
+
+- **Зачем делить на $\\sqrt{d_k}$?** Если координаты $q, k$ имеют нулевое среднее и дисперсию $1$, то дисперсия скалярного произведения $q \\cdot k$ равна $d_k$. При $d_k = 128$ скоры улетают в большие значения, `softmax` вырождается в one-hot `[0, ..., 1, ..., 0]`, а градиенты затухают. Деление на $\\sqrt{d_k}$ нормализует дисперсию обратно к $1$.
+- **Численная стабильность `softmax`:** вычитание максимума строки $m_i = \\max_j s_{ij}$ перед `math.exp(s - m_i)` математически не меняет результат, но полностью устраняет `OverflowError` при больших логитах.
+- **Каузальная маска (`causal=True`):** в decoder-only LLM (GPT, Llama, Qwen) токен $i$ может смотреть только на позиции $j \\le i$. Для всех будущих позиций $j > i$ до `softmax` добавляют $-\\infty$, чтобы `exp(-inf) == 0.0` (ноль утечки из будущего, а сумма весов прошлых токенов строго равна `1.0`). В PyTorch флаг `is_causal=True` автоматически включает аппаратные ядра FlashAttention / Memory-Efficient Attention.
+
+#### 2. Метрики классического ML (Precision, Recall, F1, ROC-AUC)
+На несбалансированных задачах (антифрод, спам, отток, триаж тикетов) `accuracy` обманчива. В `scikit-learn` ([roc_auc_score](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html), [precision_recall_fscore_support](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.precision_recall_fscore_support.html)) используют:
+- **Precision** $= \\frac{TP}{TP + FP}$, **Recall** $= \\frac{TP}{TP + FN}$, **F1** $= \\frac{2PR}{P + R}$ при выбранном пороге `threshold`.
+- **ROC-AUC** — порогово-независимая метрика ранжирования: вероятность того, что случайный положительный объект получил скор выше случайного отрицательного (U-критерий Манна — Уитни с весом `0.5` для равных скоров, строго эквивалентный площади под ROC-кривой по правилу трапеций).
+
+#### 3. Инженерный гейт: когда Classical ML / Rules бьют LLM
+LLM — дорогой (в 100–1000x дороже GBDT), медленный (сотни мс – секунды) и стохастический компонент.
+- **Точные шаблоны/правила без генерации** → `deterministic_rules` (`regex` / `BM25` / бизнес-правила): 0 галлюцинаций, субмиллисекундная задержка.
+- **Табличные данные без генерации** → `classical_ml` ([LightGBM](https://lightgbm.readthedocs.io/en/latest/Features.html) / `XGBoost` / `LogisticRegression`): быстрее, дешевле, лучше откалиброваны и точнее LLM на структурированных признаках.
+- **Жёсткий SLA (`<= 50 ms`), бюджет (`< $0.10 / 1k`) или высокий трафик (`>= 1M/мес`)**: при наличии разметки (`>= 1000`) — `classical_ml`, при холодном старте (`< 1000`) или необходимости генерации — `hybrid_ml_then_llm` (быстрый роутер / дистилляция + LLM только на сложный хвост).
+""",
+            "worked_example_markdown": """### Разобранный пример: Attention, ROC-AUC с ничьими и гейт ML vs LLM
+
+**1. Causal Self-Attention (`d_k = 2`, `causal=True`):**
+- `Q = [[1.0, 0.0], [0.0, 1.0]]`, `K = [[1.0, 0.0], [0.0, 1.0]]`, `V = [[10.0, 0.0], [0.0, 20.0]]`.
+- Строка `i = 0`: разрешён только `j = 0` (`j = 1` замаскирован `-inf`) → `attn_weights[0] = [1.0, 0.0]`, `output[0] = V[0] = [10.0, 0.0]`. Будущий токен `V[1]` никак не протекает в `output[0]`!
+- Строка `i = 1`: скоры `[0.0, 1 / sqrt(2)] ≈ [0.0, 0.7071]`, после стабильного `softmax` веса `≈ [0.3302, 0.6698]`, `output[1] ≈ [3.302, 13.396]`.
+
+**2. Метрики с совпадающими скорами (ties):**
+- `y_true = [1, 1, 0, 0]`, `y_score = [0.9, 0.5, 0.5, 0.1]`, `threshold = 0.5`:
+- `y_pred = [1, 1, 1, 0]` → `tp=2, fp=1, fn=0, tn=1`, `precision = 2/3 ≈ 0.6667`, `recall = 1.0`, `f1 = 0.8`.
+- Пары `(pos, neg)` (всего `2 * 2 = 4`): `(0.9 > 0.5 → 1)`, `(0.9 > 0.1 → 1)`, `(0.5 == 0.5 → 0.5)`, `(0.5 > 0.1 → 1)` → `roc_auc = 3.5 / 4 = 0.875`.
+
+**3. Выбор архитектуры `choose_ml_or_llm`:**
+- Антифрод по 45 табличным фичам → `approach = "classical_ml"` (`LightGBM`), `llm_required = False`.
+- Высоконагруженная классификация текста (`2M/мес`, SLA `20 ms`), но пока лишь `120` размеченных тикетов → `approach = "hybrid_ml_then_llm"`, `llm_required = True`.
+""",
+            "official_docs": {
+                "title": "PyTorch Docs — torch.nn.functional.scaled_dot_product_attention",
+                "url": "https://pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html",
+                "signature": "torch.nn.functional.scaled_dot_product_attention(query, key, value, attn_mask=None, dropout_p=0.0, is_causal=False, scale=None, enable_gqa=False)",
+                "ru_explanation": "Эталонная реализация Scaled Dot-Product Attention в PyTorch: делит QK^T на sqrt(d_k), применяет нижнетреугольную каузальную маску при is_causal=True и автоматически выбирает FlashAttention / Memory-Efficient ядро.",
+            },
+            "notebook_prompt": {
+                "note_number": "M14-06",
+                "title": "Self-Attention (QKᵀ/√d + Causal Mask) и Гейт Classical ML vs LLM",
+                "what_to_draw": "Слева: схема Q x Kᵀ -> /√d_k -> + Causal Mask (-inf выше диагонали) -> Stable Softmax (s - max) -> x V. Справа: дерево решений [Regex/BM25 -> Tabular LightGBM -> Strict SLA/Budget (ML или Hybrid) -> Generative LLM].",
+                "why_it_matters": "На Senior AI собеседованиях одновременно проверяют глубину понимания трансформеров и зрелость архитектора — умение выбрать LightGBM/BM25 вместо дорогой LLM.",
+            },
+            "interview_trap": {
+                "question": "Почему при causal masking верхний треугольник матрицы QKᵀ/√d_k заполняют именно -inf ДО softmax, а не нулями до или после softmax?",
+                "ideal_answer": "Если записать 0 ДО softmax, то exp(0) = 1 — будущие токены получат ненулевой вес и модель будет подглядывать в ответ (data leakage). Если обнулить ПОСЛЕ softmax без перенормировки, сумма весов строки станет меньше 1 и сломается масштаб выхода. Маска -inf до softmax даёт exp(-inf) = 0, полностью отсекая будущее и автоматически нормируя оставшиеся прошлые веса в сумму 1.",
+            },
+            "task_markdown": """Реализуйте три функции на чистом Python (только `math` из stdlib):
+
+1. **`scaled_dot_product_attention(Q, K, V, causal: bool = True) -> tuple[list[list[float]], list[list[float]]]`**:
+   - Провалидируйте матрицы: `Q (L x d_k)`, `K (S x d_k)`, `V (S x d_v)` — непустые 2D-списки с одинаковой длиной строк внутри каждой матрицы, `d_k >= 1`, `d_v >= 1`, `len(Q[0]) == len(K[0])`, `len(K) == len(V)` (иначе `raise ValueError`).
+   - Посчитайте скоры `dot(Q[i], K[j]) / math.sqrt(d_k)`.
+   - Если `causal=True`, для всех `j > i` применяйте маску `-math.inf` (итоговый вес строго `0.0`).
+   - Примените численно стабильный `softmax` по строкам (вычитайте максимум немаскированных элементов строки перед `math.exp`, чтобы не было `OverflowError` при больших значениях `Q`/`K`).
+   - Вычислите `output = attn_weights @ V` размерности `(L, d_v)` и верните `(output, attn_weights)`.
+
+2. **`compute_binary_metrics(y_true: list[int], y_score: list[float], threshold: float = 0.5) -> dict`**:
+   - Провалидируйте входы: непустые списки одинаковой длины, все метки `y_true` строго в `{0, 1}`, и присутствуют оба класса (`0` и `1`), иначе `raise ValueError`.
+   - Предсказания: `y_pred = 1 if score >= threshold else 0`.
+   - Посчитайте `tp`, `fp`, `fn`, `tn` (целые) и `precision`, `recall`, `f1` (вещественные; `0.0` при делении на 0).
+   - Посчитайте точный `roc_auc` (по правилу трапеций или эквивалентному U-критерию Манна — Уитни с весом `0.5` при равенстве скоров `s_pos == s_neg`, как в `sklearn.metrics.roc_auc_score`).
+   - Верните `{"precision": ..., "recall": ..., "f1": ..., "roc_auc": ..., "tp": ..., "fp": ..., "fn": ..., "tn": ...}`.
+
+3. **`choose_ml_or_llm(task_spec: dict) -> dict`**:
+   - Ожидаемые поля `task_spec`:
+     - `input_type`: `"tabular"` | `"unstructured_text"` | `"mixed"` (иначе `raise ValueError`),
+     - `requires_generation`: `bool`,
+     - `deterministic_pattern`: `bool` (по умолчанию `False`),
+     - `latency_sla_ms`: `int` (`> 0`, иначе `raise ValueError`),
+     - `monthly_requests`: `int` (`>= 0`, иначе `raise ValueError`),
+     - `max_cost_per_1k_usd`: `float` (`>= 0`, иначе `raise ValueError`),
+     - `labeled_examples`: `int` (`>= 0`, иначе `raise ValueError`).
+   - Приоритет выбора (строго сверху вниз):
+     1. `deterministic_pattern` и `not requires_generation` → `approach = "deterministic_rules"`, `recommended_stack = "regex / business_rules / BM25"`, `reasons = ["deterministic_pattern"]`.
+     2. `input_type == "tabular"` и `not requires_generation` → `approach = "classical_ml"`, `recommended_stack = "LightGBM / XGBoost / LogisticRegression"`, `reasons = ["tabular_input", "sufficient_labeled_data" if labeled_examples >= 1000 else "cold_start_low_labels"]`.
+     3. `not requires_generation` и есть хотя бы одно ограничение масштаба/экономики (`latency_sla_ms <= 50` → `"tight_latency_sla"`, `max_cost_per_1k_usd < 0.10` → `"tight_cost_budget"`, `monthly_requests >= 1_000_000` → `"high_volume"`):
+        - при `labeled_examples >= 1000` → `approach = "classical_ml"`, `recommended_stack = "TF-IDF/BM25 + LightGBM / distilled encoder"`, в `reasons` добавьте `"sufficient_labeled_data"`;
+        - иначе → `approach = "hybrid_ml_then_llm"`, `recommended_stack = "LLM silver labeling -> distill to LightGBM / small classifier"`, в `reasons` добавьте `"cold_start_low_labels"`.
+     4. `requires_generation` и (`latency_sla_ms <= 50` или `max_cost_per_1k_usd < 0.10`) → `approach = "hybrid_ml_then_llm"`, `recommended_stack = "BM25/LightGBM router + template cache + LLM fallback"`, `reasons` включает `"open_ended_generation"` и сработавшие ограничения (`"tight_latency_sla"`, `"tight_cost_budget"`).
+     5. Иначе → `approach = "llm"`, `recommended_stack = "Prompted LLM / RAG + Structured Outputs"`, `reasons = ["open_ended_generation"]` если `requires_generation` иначе `["unstructured_low_volume_within_budget"]`.
+   - Верните `{"approach": approach, "recommended_stack": recommended_stack, "reasons": reasons, "llm_required": approach in ("llm", "hybrid_ml_then_llm")}`.
+""",
+            "starter_code": """from __future__ import annotations
+
+import math
+
+
+def scaled_dot_product_attention(
+    Q: list[list[float]],
+    K: list[list[float]],
+    V: list[list[float]],
+    causal: bool = True,
+) -> tuple[list[list[float]], list[list[float]]]:
+    # Шаг 1: проверь размерности Q (L x d_k), K (S x d_k), V (S x d_v)
+    # Шаг 2: посчитай (Q @ K^T) / sqrt(d_k), наложи causal mask (-inf для j > i) и стабильный softmax (score - row_max)
+    # Шаг 3: вычисли output = attn_weights @ V и верни (output, attn_weights)
+    raise NotImplementedError
+
+
+def compute_binary_metrics(
+    y_true: list[int],
+    y_score: list[float],
+    threshold: float = 0.5,
+) -> dict:
+    # Шаг 1: проверь входные списки (непустые, равной длины, метки в {0, 1}, оба класса присутствуют)
+    # Шаг 2: посчитай tp, fp, fn, tn, precision, recall, f1 и точный roc_auc (с учётом ties = 0.5)
+    raise NotImplementedError
+
+
+def choose_ml_or_llm(task_spec: dict) -> dict:
+    # Шаг 1: провалидируй поля task_spec
+    # Шаг 2: примени дерево решений deterministic_rules -> classical_ml -> hybrid_ml_then_llm -> llm
+    raise NotImplementedError
+""",
+            "reference_solution": """from __future__ import annotations
+
+import math
+
+_VALID_INPUT_TYPES = {"tabular", "unstructured_text", "mixed"}
+
+
+def _validate_matrix(mat: list[list[float]], name: str) -> tuple[int, int]:
+    if not isinstance(mat, list) or not mat:
+        raise ValueError(f"{name} must be a non-empty 2D list")
+    first_row = mat[0]
+    if not isinstance(first_row, list) or not first_row:
+        raise ValueError(f"{name} rows must be non-empty lists")
+    cols = len(first_row)
+    for row in mat:
+        if not isinstance(row, list) or len(row) != cols:
+            raise ValueError(f"{name} has inconsistent row lengths")
+    return len(mat), cols
+
+
+def scaled_dot_product_attention(
+    Q: list[list[float]],
+    K: list[list[float]],
+    V: list[list[float]],
+    causal: bool = True,
+) -> tuple[list[list[float]], list[list[float]]]:
+    seq_q, d_k = _validate_matrix(Q, "Q")
+    seq_k, k_dim = _validate_matrix(K, "K")
+    seq_v, d_v = _validate_matrix(V, "V")
+    if d_k != k_dim:
+        raise ValueError(f"Q dim ({d_k}) must match K dim ({k_dim})")
+    if seq_k != seq_v:
+        raise ValueError(f"K length ({seq_k}) must match V length ({seq_v})")
+
+    scale = 1.0 / math.sqrt(float(d_k))
+    attn_weights: list[list[float]] = []
+
+    for i in range(seq_q):
+        q_row = Q[i]
+        raw_scores: list[float] = []
+        valid_scores: list[float] = []
+        for j in range(seq_k):
+            if causal and j > i:
+                raw_scores.append(-math.inf)
+            else:
+                dot = sum(float(q_row[d]) * float(K[j][d]) for d in range(d_k)) * scale
+                raw_scores.append(dot)
+                valid_scores.append(dot)
+
+        row_max = max(valid_scores)
+        exps = [0.0 if s == -math.inf else math.exp(s - row_max) for s in raw_scores]
+        denom = sum(exps)
+        attn_weights.append([e / denom for e in exps])
+
+    output: list[list[float]] = []
+    for i in range(seq_q):
+        w_row = attn_weights[i]
+        out_row = [
+            sum(w_row[j] * float(V[j][d]) for j in range(seq_k))
+            for d in range(d_v)
+        ]
+        output.append(out_row)
+
+    return output, attn_weights
+
+
+def compute_binary_metrics(
+    y_true: list[int],
+    y_score: list[float],
+    threshold: float = 0.5,
+) -> dict:
+    if not y_true or len(y_true) != len(y_score):
+        raise ValueError("y_true and y_score must be non-empty lists of equal length")
+    if any(y not in (0, 1) for y in y_true):
+        raise ValueError("y_true must contain only 0 and 1")
+
+    pos_scores = [float(s) for y, s in zip(y_true, y_score) if y == 1]
+    neg_scores = [float(s) for y, s in zip(y_true, y_score) if y == 0]
+    if not pos_scores or not neg_scores:
+        raise ValueError("y_true must contain both positive (1) and negative (0) classes")
+
+    tp = fp = fn = tn = 0
+    for yt, s in zip(y_true, y_score):
+        yp = 1 if float(s) >= threshold else 0
+        if yt == 1 and yp == 1:
+            tp += 1
+        elif yt == 0 and yp == 1:
+            fp += 1
+        elif yt == 1 and yp == 0:
+            fn += 1
+        else:
+            tn += 1
+
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1 = (2.0 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+
+    concordant = 0.0
+    for ps in pos_scores:
+        for ns in neg_scores:
+            if ps > ns:
+                concordant += 1.0
+            elif ps == ns:
+                concordant += 0.5
+    roc_auc = concordant / (len(pos_scores) * len(neg_scores))
+
+    return {
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "roc_auc": roc_auc,
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "tn": tn,
+    }
+
+
+def choose_ml_or_llm(task_spec: dict) -> dict:
+    input_type = str(task_spec.get("input_type", "")).strip().lower()
+    if input_type not in _VALID_INPUT_TYPES:
+        raise ValueError(f"Invalid input_type: {input_type!r}")
+
+    requires_generation = bool(task_spec.get("requires_generation", False))
+    deterministic_pattern = bool(task_spec.get("deterministic_pattern", False))
+    latency_sla_ms = int(task_spec["latency_sla_ms"])
+    monthly_requests = int(task_spec["monthly_requests"])
+    max_cost_per_1k_usd = float(task_spec["max_cost_per_1k_usd"])
+    labeled_examples = int(task_spec["labeled_examples"])
+
+    if latency_sla_ms <= 0:
+        raise ValueError("latency_sla_ms must be > 0")
+    if monthly_requests < 0 or max_cost_per_1k_usd < 0.0 or labeled_examples < 0:
+        raise ValueError("monthly_requests, max_cost_per_1k_usd, and labeled_examples must be >= 0")
+
+    def _result(approach: str, stack: str, reasons: list[str]) -> dict:
+        return {
+            "approach": approach,
+            "recommended_stack": stack,
+            "reasons": reasons,
+            "llm_required": approach in ("llm", "hybrid_ml_then_llm"),
+        }
+
+    if deterministic_pattern and not requires_generation:
+        return _result("deterministic_rules", "regex / business_rules / BM25", ["deterministic_pattern"])
+
+    if input_type == "tabular" and not requires_generation:
+        label_reason = "sufficient_labeled_data" if labeled_examples >= 1000 else "cold_start_low_labels"
+        return _result("classical_ml", "LightGBM / XGBoost / LogisticRegression", ["tabular_input", label_reason])
+
+    constraints: list[str] = []
+    if latency_sla_ms <= 50:
+        constraints.append("tight_latency_sla")
+    if max_cost_per_1k_usd < 0.10:
+        constraints.append("tight_cost_budget")
+    if monthly_requests >= 1_000_000:
+        constraints.append("high_volume")
+
+    if not requires_generation and constraints:
+        if labeled_examples >= 1000:
+            return _result(
+                "classical_ml",
+                "TF-IDF/BM25 + LightGBM / distilled encoder",
+                constraints + ["sufficient_labeled_data"],
+            )
+        return _result(
+            "hybrid_ml_then_llm",
+            "LLM silver labeling -> distill to LightGBM / small classifier",
+            constraints + ["cold_start_low_labels"],
+        )
+
+    gen_constraints = [c for c in constraints if c in ("tight_latency_sla", "tight_cost_budget")]
+    if requires_generation and gen_constraints:
+        return _result(
+            "hybrid_ml_then_llm",
+            "BM25/LightGBM router + template cache + LLM fallback",
+            ["open_ended_generation"] + gen_constraints,
+        )
+
+    reason = "open_ended_generation" if requires_generation else "unstructured_low_volume_within_budget"
+    return _result("llm", "Prompted LLM / RAG + Structured Outputs", [reason])
+""",
+            "test_code": """import math
+import pytest
+from solution import (
+    choose_ml_or_llm,
+    compute_binary_metrics,
+    scaled_dot_product_attention,
+)
+
+
+def test_scaled_dot_product_attention_causal_and_no_future_leakage():
+    Q = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+    K = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+    V_a = [[10.0, 0.0], [0.0, 20.0], [5.0, 5.0]]
+    V_b = [[10.0, 0.0], [999.0, 999.0], [-500.0, 777.0]]
+
+    out_a, w_a = scaled_dot_product_attention(Q, K, V_a, causal=True)
+    out_b, w_b = scaled_dot_product_attention(Q, K, V_b, causal=True)
+
+    # Upper triangle weights strictly 0.0; every row sums to 1.0
+    for i in range(3):
+        assert sum(w_a[i]) == pytest.approx(1.0)
+        for j in range(i + 1, 3):
+            assert w_a[i][j] == 0.0
+
+    # Token 0 output must be completely unaffected by future token values V[1], V[2]
+    assert out_a[0] == pytest.approx([10.0, 0.0])
+    assert out_b[0] == pytest.approx(out_a[0])
+
+    # Exact verification of row 1: scores [0, 1/sqrt(2)]
+    inv_sqrt2 = 1.0 / math.sqrt(2.0)
+    e0, e1 = math.exp(0.0 - inv_sqrt2), 1.0
+    expected_w1 = [e0 / (e0 + e1), e1 / (e0 + e1), 0.0]
+    assert w_a[1] == pytest.approx(expected_w1, rel=1e-6)
+    assert out_a[1] == pytest.approx([expected_w1[0] * 10.0, expected_w1[1] * 20.0], rel=1e-6)
+
+    # Non-causal attention allows attending to future positions
+    _, w_bidir = scaled_dot_product_attention(Q, K, V_a, causal=False)
+    assert w_bidir[0][2] > 0.0
+
+
+def test_scaled_dot_product_attention_numerical_stability_and_validation():
+    # Extreme logits (dot product ~1e6) must not trigger OverflowError or NaN
+    Q = [[1000.0, 0.0], [1000.0, 1000.0]]
+    K = [[1000.0, 0.0], [1000.0, 1000.0]]
+    V = [[1.0, 2.0], [3.0, 4.0]]
+    out, weights = scaled_dot_product_attention(Q, K, V, causal=True)
+    assert weights[0] == pytest.approx([1.0, 0.0])
+    assert weights[1] == pytest.approx([0.0, 1.0])
+    assert out[1] == pytest.approx([3.0, 4.0])
+    assert all(math.isfinite(val) for row in out for val in row)
+
+    with pytest.raises(ValueError):
+        scaled_dot_product_attention([[1.0, 2.0]], [[1.0]], [[1.0]])
+
+
+def test_compute_binary_metrics_exact_precision_recall_f1_and_roc_auc_with_ties():
+    y_true = [1, 1, 0, 0]
+    y_score = [0.9, 0.5, 0.5, 0.1]
+    res = compute_binary_metrics(y_true, y_score, threshold=0.5)
+    assert res["tp"] == 2 and res["fp"] == 1 and res["fn"] == 0 and res["tn"] == 1
+    assert res["precision"] == pytest.approx(2.0 / 3.0)
+    assert res["recall"] == pytest.approx(1.0)
+    assert res["f1"] == pytest.approx(0.8)
+    assert res["roc_auc"] == pytest.approx(0.875)
+
+    # Single-class y_true must raise ValueError (like sklearn.metrics.roc_auc_score)
+    with pytest.raises(ValueError):
+        compute_binary_metrics([1, 1, 1], [0.9, 0.8, 0.7])
+
+
+def test_choose_ml_or_llm_decision_gate():
+    regex_case = choose_ml_or_llm({
+        "input_type": "unstructured_text",
+        "requires_generation": False,
+        "deterministic_pattern": True,
+        "latency_sla_ms": 200,
+        "monthly_requests": 100_000,
+        "max_cost_per_1k_usd": 2.0,
+        "labeled_examples": 0,
+    })
+    assert regex_case["approach"] == "deterministic_rules"
+    assert regex_case["llm_required"] is False
+
+    tabular_fraud = choose_ml_or_llm({
+        "input_type": "tabular",
+        "requires_generation": False,
+        "deterministic_pattern": False,
+        "latency_sla_ms": 150,
+        "monthly_requests": 500_000,
+        "max_cost_per_1k_usd": 5.0,
+        "labeled_examples": 50_000,
+    })
+    assert tabular_fraud["approach"] == "classical_ml"
+    assert "tabular_input" in tabular_fraud["reasons"]
+    assert tabular_fraud["llm_required"] is False
+
+    high_qps_labeled = choose_ml_or_llm({
+        "input_type": "unstructured_text",
+        "requires_generation": False,
+        "deterministic_pattern": False,
+        "latency_sla_ms": 25,
+        "monthly_requests": 2_000_000,
+        "max_cost_per_1k_usd": 0.05,
+        "labeled_examples": 15_000,
+    })
+    assert high_qps_labeled["approach"] == "classical_ml"
+    assert "sufficient_labeled_data" in high_qps_labeled["reasons"]
+    assert high_qps_labeled["llm_required"] is False
+
+    high_qps_cold = choose_ml_or_llm({
+        "input_type": "unstructured_text",
+        "requires_generation": False,
+        "deterministic_pattern": False,
+        "latency_sla_ms": 25,
+        "monthly_requests": 2_000_000,
+        "max_cost_per_1k_usd": 0.05,
+        "labeled_examples": 150,
+    })
+    assert high_qps_cold["approach"] == "hybrid_ml_then_llm"
+    assert "tight_latency_sla" in high_qps_cold["reasons"]
+    assert "cold_start_low_labels" in high_qps_cold["reasons"]
+    assert high_qps_cold["llm_required"] is True
+
+    gen_tight_budget = choose_ml_or_llm({
+        "input_type": "unstructured_text",
+        "requires_generation": True,
+        "deterministic_pattern": False,
+        "latency_sla_ms": 400,
+        "monthly_requests": 800_000,
+        "max_cost_per_1k_usd": 0.05,
+        "labeled_examples": 200,
+    })
+    assert gen_tight_budget["approach"] == "hybrid_ml_then_llm"
+    assert "tight_cost_budget" in gen_tight_budget["reasons"]
+    assert gen_tight_budget["llm_required"] is True
+
+    gen_summary = choose_ml_or_llm({
+        "input_type": "unstructured_text",
+        "requires_generation": True,
+        "deterministic_pattern": False,
+        "latency_sla_ms": 2500,
+        "monthly_requests": 15_000,
+        "max_cost_per_1k_usd": 8.0,
+        "labeled_examples": 20,
+    })
+    assert gen_summary["approach"] == "llm"
+    assert gen_summary["llm_required"] is True
+""",
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Стабильный softmax и causal mask (-inf)",
+                    "content": "Для строки `i` маскируйте все `j > i` значением `-math.inf` ДО softmax, найдите `row_max` среди немаскированных скоров и вычисляйте `0.0 if s == -math.inf else math.exp(s - row_max)`.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "Точный ROC-AUC при совпадении скоров (ties)",
+                    "content": "Разделите скоры на `pos_scores` (`y == 1`) и `neg_scores` (`y == 0`): каждая пара `ps > ns` добавляет `1.0`, каждая ничья `ps == ns` добавляет `0.5`, сумма делится на `len(pos_scores) * len(neg_scores)`.",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Порядок проверок в choose_ml_or_llm",
+                    "content": "Сначала отсеките `deterministic_pattern` (без генерации), затем `input_type == 'tabular'` (без генерации), затем ограничения SLA/бюджета/объёма (выбор `classical_ml` vs `hybrid_ml_then_llm` по `labeled_examples >= 1000`), затем генеративный гибрид при жёстком SLA/бюджете, и только в конце `llm`.",
+                },
             ],
         },
     ],

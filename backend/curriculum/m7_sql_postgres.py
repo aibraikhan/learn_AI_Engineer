@@ -6,7 +6,7 @@ MODULE: dict = {
     "code": "M7",
     "tier": "strong_junior",
     "title": "SQL, PostgreSQL, Транзакции и Паттерны ORM/Миграций",
-    "subtitle": "JOIN/GROUP BY, CTE, оконные функции, защита от SQL Injection, Unit of Work и версионированные миграции БД",
+    "subtitle": "JOIN/GROUP BY, CTE, оконные функции, защита от SQL Injection, SQLAlchemy 2.0 Async ORM (selectinload), Unit of Work и zero-downtime миграции Alembic",
     "grade_unlocked": "L4: Strong Junior: SQL & FastAPI",
     "skills": [
         "Multi-table JOIN & HAVING",
@@ -15,6 +15,8 @@ MODULE: dict = {
         "Subqueries & Duplicate Detection",
         "Parameterized Repository & Transactions",
         "Unit of Work & Schema Migrations (Alembic/ORM Mechanics)",
+        "SQLAlchemy 2.0 Async ORM (expire_on_commit, selectinload vs joinedload)",
+        "Alembic Revision DAG & Zero-Downtime Expand-Contract Migrations",
     ],
     "ai_setup_required": "none",
     "boss": {
@@ -1890,6 +1892,565 @@ def test_insufficient_balance_and_missing_wallet():
                     "penalty_pct": 50,
                     "title": "Сохранение результата в idempotency_keys",
                     "content": "Прочитай обновлённые `balance, version`, собери словарь `result` и сохрани `json.dumps(result)` в `idempotency_keys`.",
+                },
+            ],
+        },
+        {
+            "id": "m7-l9-sqlalchemy2-alembic-patterns",
+            "order": 9,
+            "title": "SQLAlchemy 2.0 (Async ORM), selectinload и миграции Alembic",
+            "lesson_type": "python",
+            "difficulty": "intermediate",
+            "xp": 145,
+            "estimated_minutes": 26,
+            "theory_markdown": """### Production-паттерны SQLAlchemy 2.0 (Asyncio) и Alembic
+
+На коммерческом Python-бэкенде (FastAPI + PostgreSQL + `asyncpg`) связка **SQLAlchemy 2.0 Async ORM + Alembic** — индустриальный стандарт. Три механики, на которых чаще всего падает прод и валятся собеседования:
+
+#### 1. Почему `expire_on_commit=False` обязателен в `async_sessionmaker`
+По умолчанию в синхронном SQLAlchemy `expire_on_commit=True`: сразу после `session.commit()` все атрибуты ORM-объектов помечаются как истёкшие (expired), чтобы следующее чтение `user.email` автоматически сделало `SELECT` из БД.
+В **асинхронном** SQLAlchemy 2.0 обращение к свойству Python (`user.email`) синхронно и не может выполнить `await`. Любая попытка неявного I/O выбрасывает **`MissingGreenlet`** (`greenlet_spawn has not been called; can't call await_only() here`).
+- **Стандартное решение:** `async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)`.
+- **Альтернатива:** при сохранении `expire_on_commit=True` использовать миксин `AsyncAttrs` и явно вызывать `await user.awaitable_attrs.email`.
+
+#### 2. Eager Loading: `selectinload` vs `joinedload` против N+1 и `MissingGreenlet`
+Неявная ленивая загрузка связей (`lazy="select"`) в async ORM запрещена (снова `MissingGreenlet`), а в sync ORM порождает **1 + N запросов**. В SQLAlchemy 2.0 связи подгружаются явно через `.options(...)` ([Relationship Loading Techniques](https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html)):
+- **`selectinload(User.chats)`** — выбор №1 для коллекций (**1:N** и **M:N**). Делает ровно **2 SQL-запроса**: сначала читает родителей (`SELECT ... FROM users`), затем собирает их первичные ключи и одним батч-запросом загружает детей (`SELECT ... FROM chats WHERE user_id IN (?, ?, ...)`). Нет декартова раздувания строк, 2 round-trip при любом `N`.
+- **`joinedload(Chat.user)`** — выбор для **M:1** и **1:1** (1 запрос через `LEFT OUTER JOIN`). Для 1:N коллекций дублирует строки родителя и требует `.unique()` на результате.
+
+#### 3. Alembic: `alembic_version`, линейный DAG и Zero-Downtime (Expand-Contract)
+Alembic ([официальный туториал](https://alembic.sqlalchemy.org/en/latest/tutorial.html)) хранит текущую ревизию схемы в таблице **`alembic_version(version_num)`**. Каждый файл миграции задаёт `revision` и `down_revision` (`None` у корневой ревизии), образуя DAG. В линейной истории это строгая цепочка без циклов и разветвлений (multiple heads), по которой выполняются транзакционные `upgrade(target)` и `downgrade(target)`.
+
+Чтобы миграция не положила работающий прод при rolling deploy (старый и новый код одновременно ходят в одну БД), используют **Expand → Migrate → Contract** и автоматический DDL-линтер:
+1. **`ADD COLUMN ... NOT NULL` без `DEFAULT`** — ломает `INSERT` со старых инстансов приложения (и требует аккуратного бэкфилла); безопасно добавлять `NULL` или с `DEFAULT`.
+2. **`DROP COLUMN` до фазы Contract** — старые реплики ещё делают `SELECT old_col` и мгновенно падают с ошибкой.
+3. **`CREATE INDEX` без `CONCURRENTLY`** — в PostgreSQL берёт `SHARE`-блокировку таблицы, замораживая запись (`INSERT`/`UPDATE`/`DELETE`) на всё время построения индекса.
+""",
+            "worked_example_markdown": """### Разобранный пример: SQLAlchemy 2.0 + `selectinload` + Alembic
+
+**1. Безопасная фабрика асинхронной сессии (FastAPI + PostgreSQL):**
+```python
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import selectinload
+
+engine = create_async_engine("postgresql+asyncpg://user:pass@localhost/nexus")
+AsyncSessionLocal = async_sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,  # атрибуты доступны после await session.commit()
+)
+
+async with AsyncSessionLocal() as session:
+    stmt = select(User).options(selectinload(User.chats)).order_by(User.id)
+    users = (await session.execute(stmt)).scalars().all()
+```
+
+**2. Что реально уходит в БД при `selectinload` (2 запроса вместо `1 + N`):**
+- Запрос 1: `SELECT id, email FROM users ORDER BY id ASC` → вернул ID `[1, 2, 3]`.
+- Запрос 2: `SELECT id, user_id, title FROM chats WHERE user_id IN (?, ?, ?) ORDER BY id ASC` с параметрами `(1, 2, 3)`.
+- В Python чаты раскладываются по `chats_by_user[chat.user_id]` за `O(M)`. Пользователь без чатов получает `"chats": []`.
+
+**3. Линейная цепочка Alembic и проверка DDL-линтером:**
+- `0001_users` (`down_revision=None`) → `0002_chats` (`down_revision="0001_users"`).
+- `engine.upgrade("head")` применяет `["0001_users", "0002_chats"]`, `alembic_version.version_num == "0002_chats"`.
+- `engine.downgrade("0001_users")` откатывает `["0002_chats"]`, `alembic_version.version_num == "0001_users"`.
+- `lint_migration_safety("ALTER TABLE users ADD COLUMN role TEXT NOT NULL; CREATE INDEX idx_u ON users(email);")` → `["blocking_index_without_concurrently", "not_null_without_default"]`.
+""",
+            "official_docs": {
+                "title": "SQLAlchemy 2.0 Docs — Asynchronous I/O (asyncio) & Loader Options",
+                "url": "https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html",
+                "signature": "async_sessionmaker(engine, expire_on_commit=False) / select(User).options(selectinload(User.chats))",
+                "ru_explanation": "В асинхронном SQLAlchemy 2.0 неявный I/O запрещён (иначе MissingGreenlet): expire_on_commit=False сохраняет атрибуты после commit(), а selectinload подгружает коллекции вторым батч-запросом с IN (...).",
+            },
+            "notebook_prompt": {
+                "note_number": "M7-09",
+                "title": "SQLAlchemy 2.0 Async ORM (selectinload) и Expand-Contract в Alembic",
+                "what_to_draw": "Слева: AsyncSession(expire_on_commit=False) + 2 стрелки selectinload (SELECT users + SELECT chats WHERE user_id IN (...)) против N+1. Справа: цепочка ревизий Alembic (base -> 0001 -> 0002) и 3 фазы zero-downtime миграции Expand -> Migrate -> Contract.",
+                "why_it_matters": "MissingGreenlet после commit(), N+1 из-за lazy-loading и блокирующие DDL-миграции на проде — три главных вопроса на собеседовании Python Backend Engineer.",
+            },
+            "interview_trap": {
+                "question": "Зачем в async_sessionmaker ставить expire_on_commit=False и почему для 1:N коллекций в SQLAlchemy 2.0 обычно выбирают selectinload, а не joinedload?",
+                "ideal_answer": "При expire_on_commit=True после await session.commit() все атрибуты ORM-объекта истекают; последующее синхронное чтение user.email пытается выполнить неявный SELECT без await и падает с MissingGreenlet. Для 1:N коллекций selectinload выполняет ровно 2 чистых запроса (родители + батч WHERE parent_id IN (...)) без декартова умножения строк, тогда как joinedload дублирует родительские строки на каждого ребёнка и требует .unique() — его лучше оставлять для M:1 и 1:1.",
+            },
+            "task_markdown": """Реализуйте 4 production-компонента SQLAlchemy 2.0 & Alembic в чистом Python + `sqlite3`:
+
+1. **`check_async_orm_safety(expire_on_commit: bool, relationship_loader: str, post_commit_attr_access: bool = True) -> dict`**:
+   - Приведите `relationship_loader` к `strip().lower()`. Допустимые значения: `"selectinload"`, `"joinedload"`, `"subqueryload"`, `"raiseload"`, `"select"`, `"lazy"` (иначе `raise ValueError`).
+   - Соберите список `hazards`:
+     - если `expire_on_commit` и `post_commit_attr_access` → добавьте `"missing_greenlet_on_commit"`;
+     - если `relationship_loader` в `("select", "lazy")` → добавьте `"missing_greenlet_lazy_load"`.
+   - Верните `{"safe": len(hazards) == 0, "hazards": hazards}`.
+
+2. **`selectinload_users_with_chats(conn: sqlite3.Connection, user_ids: list[int] | None = None) -> list[dict]`**:
+   - Схема БД: `users(id INTEGER PRIMARY KEY, email TEXT NOT NULL)` и `chats(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL)`.
+   - Если `user_ids is not None` и `len(user_ids) == 0` → сразу верните `[]` (**0 SQL-запросов**).
+   - **Запрос 1:** выберите пользователей `ORDER BY id ASC` (если передан `user_ids`, используйте параметризованный `WHERE id IN (?, ...)`). Если пользователей не найдено — верните `[]` без второго запроса.
+   - **Запрос 2 (`selectinload`):** одним параметризованным батч-запросом выберите чаты `WHERE user_id IN (?, ...) ORDER BY id ASC` для найденных пользователей.
+   - Верните список словарей `{"id": int, "email": str, "chats": [{"id": int, "user_id": int, "title": str}, ...]}` (при отсутствии чатов `"chats": []`). При непустом результате должно быть ровно **2 SQL-запроса** (проверяется через `conn.set_trace_callback`).
+
+3. **`lint_migration_safety(sql: str) -> list[str]`**:
+   - Разбейте `sql` по `";"`, для каждой непустой команды нормализуйте пробелы и регистр (`" ".join(stmt.upper().split())`) и соберите уникальные коды опасностей:
+     - `"not_null_without_default"`: есть `"ADD COLUMN"` и `"NOT NULL"`, но нет `"DEFAULT"`;
+     - `"destructive_drop_column"`: есть `"DROP COLUMN"`;
+     - `"blocking_index_without_concurrently"`: есть `"CREATE INDEX"` или `"CREATE UNIQUE INDEX"`, но нет `"CONCURRENTLY"`.
+   - Верните `sorted(set(hazards))`.
+
+4. **`class AlembicMigrationEngine(conn: sqlite3.Connection, revisions: list[dict])`**:
+   - Каждая ревизия: `{"revision": str, "down_revision": str | None, "up_sql": str, "down_sql": str}`.
+   - В `__init__`: установите `self.conn.isolation_level = None`, провалидируйте линейный DAG (`down_revision -> revision`: запрещены дубликаты `revision`, неизвестный `down_revision`, ветвление / несколько потомков у одного родителя, циклы и число корней `!= 1` при непустом списке — иначе `raise ValueError`), упорядочьте цепочку от корня к `head` и создайте таблицу `alembic_version(version_num TEXT PRIMARY KEY)`.
+   - `current_revision() -> str | None`: текущая `version_num` из `alembic_version` или `None` (`"base"`).
+   - `upgrade(target: str = "head") -> list[str]`: транзакционно (`BEGIN` ... `COMMIT`, при ошибке `ROLLBACK` и проброс исключения) применяет ревизии пошагово (`stmt` из `up_sql.split(";")`, НЕ `executescript`) и обновляет `alembic_version`. Если `target` неизвестен или позади текущей версии — `raise ValueError`. Возвращает список применённых ID.
+   - `downgrade(target: str = "base") -> list[str]`: транзакционно откатывает ревизии в обратном порядке до `target` (при `"base"` очищает `alembic_version`). Если `target` неизвестен или впереди текущей версии — `raise ValueError`. Возвращает список откаченных ID.
+""",
+            "starter_code": """from __future__ import annotations
+
+import sqlite3
+
+
+def check_async_orm_safety(
+    expire_on_commit: bool,
+    relationship_loader: str,
+    post_commit_attr_access: bool = True,
+) -> dict:
+    # Шаг 1: проверь relationship_loader и собери список hazards (missing_greenlet_on_commit / missing_greenlet_lazy_load)
+    raise NotImplementedError
+
+
+def selectinload_users_with_chats(
+    conn: sqlite3.Connection,
+    user_ids: list[int] | None = None,
+) -> list[dict]:
+    # Шаг 1: обработай пустой user_ids и загрузи пользователей первым SQL-запросом (ORDER BY id ASC)
+    # Шаг 2: вторым батч-запросом SELECT ... FROM chats WHERE user_id IN (?, ...) загрузи все чаты
+    # Шаг 3: сгруппируй чаты по user_id в Python и верни [{"id", "email", "chats": [...]}]
+    raise NotImplementedError
+
+
+def lint_migration_safety(sql: str) -> list[str]:
+    # Шаг 1: разбей sql по ';', нормализуй регистр/пробелы и проверь 3 zero-downtime правила
+    raise NotImplementedError
+
+
+class AlembicMigrationEngine:
+    def __init__(self, conn: sqlite3.Connection, revisions: list[dict]) -> None:
+        # Шаг 1: включи isolation_level = None, провалидируй линейный DAG ревизий и создай alembic_version
+        raise NotImplementedError
+
+    def current_revision(self) -> str | None:
+        # Шаг 2: прочитай version_num из alembic_version (или верни None)
+        raise NotImplementedError
+
+    def upgrade(self, target: str = "head") -> list[str]:
+        # Шаг 3: транзакционно примени ревизии до target и обнови alembic_version
+        raise NotImplementedError
+
+    def downgrade(self, target: str = "base") -> list[str]:
+        # Шаг 4: транзакционно откати ревизии в обратном порядке до target
+        raise NotImplementedError
+""",
+            "reference_solution": """from __future__ import annotations
+
+import sqlite3
+
+_VALID_LOADERS = {"selectinload", "joinedload", "subqueryload", "raiseload", "select", "lazy"}
+
+
+def check_async_orm_safety(
+    expire_on_commit: bool,
+    relationship_loader: str,
+    post_commit_attr_access: bool = True,
+) -> dict:
+    loader = relationship_loader.strip().lower()
+    if loader not in _VALID_LOADERS:
+        raise ValueError(f"Unknown relationship loader: {relationship_loader!r}")
+
+    hazards: list[str] = []
+    if expire_on_commit and post_commit_attr_access:
+        hazards.append("missing_greenlet_on_commit")
+    if loader in ("select", "lazy"):
+        hazards.append("missing_greenlet_lazy_load")
+    return {"safe": len(hazards) == 0, "hazards": hazards}
+
+
+def selectinload_users_with_chats(
+    conn: sqlite3.Connection,
+    user_ids: list[int] | None = None,
+) -> list[dict]:
+    if user_ids is not None:
+        if len(user_ids) == 0:
+            return []
+        placeholders = ",".join("?" for _ in user_ids)
+        user_rows = conn.execute(
+            f"SELECT id, email FROM users WHERE id IN ({placeholders}) ORDER BY id ASC",
+            tuple(user_ids),
+        ).fetchall()
+    else:
+        user_rows = conn.execute(
+            "SELECT id, email FROM users ORDER BY id ASC"
+        ).fetchall()
+
+    if not user_rows:
+        return []
+
+    fetched_ids = [int(row[0]) for row in user_rows]
+    chat_placeholders = ",".join("?" for _ in fetched_ids)
+    chat_rows = conn.execute(
+        f"SELECT id, user_id, title FROM chats WHERE user_id IN ({chat_placeholders}) ORDER BY id ASC",
+        tuple(fetched_ids),
+    ).fetchall()
+
+    chats_by_user: dict[int, list[dict]] = {uid: [] for uid in fetched_ids}
+    for chat_id, uid, title in chat_rows:
+        chats_by_user[int(uid)].append(
+            {"id": int(chat_id), "user_id": int(uid), "title": str(title)}
+        )
+
+    return [
+        {"id": int(uid), "email": str(email), "chats": chats_by_user[int(uid)]}
+        for uid, email in user_rows
+    ]
+
+
+def lint_migration_safety(sql: str) -> list[str]:
+    hazards: set[str] = set()
+    for raw_stmt in sql.split(";"):
+        stmt = " ".join(raw_stmt.upper().split())
+        if not stmt:
+            continue
+        if "ADD COLUMN" in stmt and "NOT NULL" in stmt and "DEFAULT" not in stmt:
+            hazards.add("not_null_without_default")
+        if "DROP COLUMN" in stmt:
+            hazards.add("destructive_drop_column")
+        if ("CREATE INDEX" in stmt or "CREATE UNIQUE INDEX" in stmt) and "CONCURRENTLY" not in stmt:
+            hazards.add("blocking_index_without_concurrently")
+    return sorted(hazards)
+
+
+class AlembicMigrationEngine:
+    def __init__(self, conn: sqlite3.Connection, revisions: list[dict]) -> None:
+        self.conn = conn
+        self.conn.isolation_level = None
+        self._chain = self._build_linear_chain(revisions)
+        self._index_by_rev = {rev["revision"]: idx for idx, rev in enumerate(self._chain)}
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS alembic_version (version_num TEXT PRIMARY KEY)"
+        )
+
+    @staticmethod
+    def _build_linear_chain(revisions: list[dict]) -> list[dict]:
+        if not revisions:
+            return []
+
+        by_rev: dict[str, dict] = {}
+        child_by_parent: dict[str | None, str] = {}
+        roots: list[str] = []
+
+        for item in revisions:
+            rev_id = str(item.get("revision", "")).strip()
+            down_rev = item.get("down_revision")
+            if not rev_id:
+                raise ValueError("Revision ID must be non-empty")
+            if rev_id in by_rev:
+                raise ValueError(f"Duplicate revision: {rev_id}")
+            by_rev[rev_id] = item
+            if down_rev is None:
+                roots.append(rev_id)
+            else:
+                down_rev = str(down_rev).strip()
+                if down_rev in child_by_parent:
+                    raise ValueError(f"Branching history detected at down_revision: {down_rev}")
+                child_by_parent[down_rev] = rev_id
+
+        if len(roots) != 1:
+            raise ValueError(f"Linear history requires exactly 1 root revision, found {len(roots)}")
+
+        for rev_id, item in by_rev.items():
+            down_rev = item.get("down_revision")
+            if down_rev is not None and str(down_rev).strip() not in by_rev:
+                raise ValueError(f"Missing down_revision {down_rev!r} for {rev_id}")
+
+        chain: list[dict] = []
+        cursor: str | None = roots[0]
+        visited: set[str] = set()
+        while cursor is not None:
+            if cursor in visited:
+                raise ValueError(f"Cycle detected at revision: {cursor}")
+            visited.add(cursor)
+            chain.append(by_rev[cursor])
+            cursor = child_by_parent.get(cursor)
+
+        if len(chain) != len(revisions):
+            raise ValueError("Disconnected or cyclic revision graph detected")
+        return chain
+
+    def current_revision(self) -> str | None:
+        row = self.conn.execute("SELECT version_num FROM alembic_version LIMIT 1").fetchone()
+        return str(row[0]) if row is not None else None
+
+    def _current_index(self) -> int:
+        cur = self.current_revision()
+        if cur is None:
+            return -1
+        if cur not in self._index_by_rev:
+            raise ValueError(f"Database revision {cur!r} is not in migration graph")
+        return self._index_by_rev[cur]
+
+    def _run_step(self, sql: str, next_version: str | None) -> None:
+        self.conn.execute("BEGIN")
+        try:
+            for raw_stmt in sql.split(";"):
+                stmt = raw_stmt.strip()
+                if stmt:
+                    self.conn.execute(stmt)
+            self.conn.execute("DELETE FROM alembic_version")
+            if next_version is not None:
+                self.conn.execute(
+                    "INSERT INTO alembic_version (version_num) VALUES (?)",
+                    (next_version,),
+                )
+            self.conn.execute("COMMIT")
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.execute("ROLLBACK")
+            raise
+
+    def upgrade(self, target: str = "head") -> list[str]:
+        if not self._chain:
+            if target == "head":
+                return []
+            raise ValueError(f"Unknown target revision: {target}")
+
+        target_idx = len(self._chain) - 1 if target == "head" else self._index_by_rev.get(target)
+        if target_idx is None:
+            raise ValueError(f"Unknown target revision: {target}")
+
+        cur_idx = self._current_index()
+        if target_idx < cur_idx:
+            raise ValueError(f"Target {target!r} is behind current revision; use downgrade()")
+        if target_idx == cur_idx:
+            return []
+
+        applied: list[str] = []
+        for idx in range(cur_idx + 1, target_idx + 1):
+            rev = self._chain[idx]
+            self._run_step(rev["up_sql"], rev["revision"])
+            applied.append(rev["revision"])
+        return applied
+
+    def downgrade(self, target: str = "base") -> list[str]:
+        if target == "base":
+            target_idx = -1
+        else:
+            target_idx = self._index_by_rev.get(target)
+            if target_idx is None:
+                raise ValueError(f"Unknown target revision: {target}")
+
+        cur_idx = self._current_index()
+        if target_idx > cur_idx:
+            raise ValueError(f"Target {target!r} is ahead of current revision; use upgrade()")
+        if target_idx == cur_idx:
+            return []
+
+        reverted: list[str] = []
+        for idx in range(cur_idx, target_idx, -1):
+            rev = self._chain[idx]
+            prev_version = rev["down_revision"]
+            self._run_step(rev["down_sql"], prev_version)
+            reverted.append(rev["revision"])
+        return reverted
+""",
+            "test_code": """import sqlite3
+import pytest
+from solution import (
+    AlembicMigrationEngine,
+    check_async_orm_safety,
+    lint_migration_safety,
+    selectinload_users_with_chats,
+)
+
+
+def _seed_orm_db() -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(
+        \"\"\"
+        CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL);
+        CREATE TABLE chats (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL);
+        INSERT INTO users VALUES
+            (1, 'alice@nexus.ai'),
+            (2, 'bob@nexus.ai'),
+            (3, 'carol@nexus.ai'),
+            (4, 'dave@nexus.ai');
+        INSERT INTO chats VALUES
+            (10, 1, 'RAG Specs'),
+            (11, 1, 'SQL Tuning'),
+            (12, 3, 'Alembic Plan'),
+            (13, 4, 'LoRA Budget');
+        \"\"\"
+    )
+    return conn
+
+
+def test_async_orm_safety_detects_missing_greenlet_hazards():
+    bad = check_async_orm_safety(expire_on_commit=True, relationship_loader="select")
+    assert bad["safe"] is False
+    assert set(bad["hazards"]) == {"missing_greenlet_on_commit", "missing_greenlet_lazy_load"}
+
+    ok = check_async_orm_safety(expire_on_commit=False, relationship_loader="selectinload")
+    assert ok == {"safe": True, "hazards": []}
+
+    no_post_access = check_async_orm_safety(
+        expire_on_commit=True,
+        relationship_loader="joinedload",
+        post_commit_attr_access=False,
+    )
+    assert no_post_access == {"safe": True, "hazards": []}
+
+    with pytest.raises(ValueError):
+        check_async_orm_safety(expire_on_commit=False, relationship_loader="magic_loader")
+
+
+def test_selectinload_executes_exactly_two_queries_not_n_plus_one():
+    conn = _seed_orm_db()
+    queries: list[str] = []
+    conn.set_trace_callback(queries.append)
+    result = selectinload_users_with_chats(conn)
+    conn.set_trace_callback(None)
+
+    assert len(queries) == 2, f"selectinload must execute exactly 2 queries, got {len(queries)}: {queries}"
+    assert " IN " in queries[1].upper(), f"Second query must batch via IN (...): {queries[1]}"
+    assert len(result) == 4
+    assert result[0] == {
+        "id": 1,
+        "email": "alice@nexus.ai",
+        "chats": [
+            {"id": 10, "user_id": 1, "title": "RAG Specs"},
+            {"id": 11, "user_id": 1, "title": "SQL Tuning"},
+        ],
+    }
+    assert result[1] == {"id": 2, "email": "bob@nexus.ai", "chats": []}
+
+    # Filtered user_ids=[1, 3] also executes strictly 2 queries
+    queries.clear()
+    conn.set_trace_callback(queries.append)
+    filtered = selectinload_users_with_chats(conn, user_ids=[1, 3])
+    conn.set_trace_callback(None)
+    assert len(queries) == 2
+    assert [u["id"] for u in filtered] == [1, 3]
+    assert len(filtered[0]["chats"]) == 2 and len(filtered[1]["chats"]) == 1
+
+    # Empty user_ids executes 0 SQL queries
+    queries.clear()
+    conn.set_trace_callback(queries.append)
+    assert selectinload_users_with_chats(conn, user_ids=[]) == []
+    conn.set_trace_callback(None)
+    assert len(queries) == 0
+
+
+def test_lint_migration_safety_flags_zero_downtime_hazards():
+    risky_sql = \"\"\"
+        ALTER TABLE users ADD COLUMN org_id INT NOT NULL;
+        ALTER TABLE users DROP COLUMN legacy_role;
+        CREATE INDEX idx_users_org ON users(org_id);
+    \"\"\"
+    assert lint_migration_safety(risky_sql) == [
+        "blocking_index_without_concurrently",
+        "destructive_drop_column",
+        "not_null_without_default",
+    ]
+
+    safe_sql = \"\"\"
+        ALTER TABLE users ADD COLUMN org_id INT NOT NULL DEFAULT 0;
+        CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_users_org ON users(org_id);
+    \"\"\"
+    assert lint_migration_safety(safe_sql) == []
+
+
+def test_alembic_engine_dag_upgrade_downgrade_and_atomic_rollback():
+    conn = sqlite3.connect(":memory:")
+    # Provided intentionally out of order to verify down_revision -> revision ordering
+    revisions = [
+        {
+            "revision": "0002_chats",
+            "down_revision": "0001_users",
+            "up_sql": "CREATE TABLE chats (id INTEGER PRIMARY KEY, user_id INT NOT NULL);",
+            "down_sql": "DROP TABLE chats;",
+        },
+        {
+            "revision": "0001_users",
+            "down_revision": None,
+            "up_sql": "CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL);",
+            "down_sql": "DROP TABLE users;",
+        },
+    ]
+    engine = AlembicMigrationEngine(conn, revisions)
+    assert engine.current_revision() is None
+    assert engine.upgrade("head") == ["0001_users", "0002_chats"]
+    assert engine.current_revision() == "0002_chats"
+    assert engine.upgrade("head") == []
+
+    assert engine.downgrade("0001_users") == ["0002_chats"]
+    assert engine.current_revision() == "0001_users"
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    assert "users" in tables and "chats" not in tables
+
+    assert engine.downgrade("base") == ["0001_users"]
+    assert engine.current_revision() is None
+
+    # Branching history (multiple heads) must be rejected
+    branching = revisions + [
+        {
+            "revision": "0002_alt",
+            "down_revision": "0001_users",
+            "up_sql": "CREATE TABLE alt (id INT);",
+            "down_sql": "DROP TABLE alt;",
+        }
+    ]
+    with pytest.raises(ValueError):
+        AlembicMigrationEngine(sqlite3.connect(":memory:"), branching)
+
+    # Atomic rollback on failed DDL mid-revision
+    conn_rb = sqlite3.connect(":memory:")
+    broken = [
+        {
+            "revision": "0001_init",
+            "down_revision": None,
+            "up_sql": "CREATE TABLE docs (id INTEGER PRIMARY KEY);",
+            "down_sql": "DROP TABLE docs;",
+        },
+        {
+            "revision": "0002_fail",
+            "down_revision": "0001_init",
+            "up_sql": "ALTER TABLE docs ADD COLUMN title TEXT; INSERT INTO missing_tbl VALUES (1);",
+            "down_sql": "SELECT 1;",
+        },
+    ]
+    eng_rb = AlembicMigrationEngine(conn_rb, broken)
+    with pytest.raises(sqlite3.OperationalError):
+        eng_rb.upgrade("head")
+    assert eng_rb.current_revision() == "0001_init"
+    cols = [r[1] for r in conn_rb.execute("PRAGMA table_info(docs)").fetchall()]
+    assert cols == ["id"]
+""",
+            "sql_setup": None,
+            "hints": [
+                {
+                    "level": 1,
+                    "penalty_pct": 15,
+                    "title": "Два запроса selectinload с плейсхолдерами ?",
+                    "content": "После первого `SELECT id, email FROM users ...` соберите `fetched_ids = [r[0] for r in user_rows]` и сгенерируйте `placeholders = ','.join('?' for _ in fetched_ids)` для батч-запроса `SELECT id, user_id, title FROM chats WHERE user_id IN ({placeholders}) ORDER BY id ASC`.",
+                },
+                {
+                    "level": 2,
+                    "penalty_pct": 30,
+                    "title": "Валидация линейного графа ревизий Alembic",
+                    "content": "Постройте словарь `by_rev` и отображение `child_by_parent[down_revision] = revision`. У линейного графа ровно 1 корень (`down_revision is None`), нет дубликатов `down_revision` (иначе ветвление) и обход от корня обязан посетить все `len(revisions)` узлов (иначе цикл).",
+                },
+                {
+                    "level": 3,
+                    "penalty_pct": 50,
+                    "title": "Атомарные DDL-транзакции в sqlite3",
+                    "content": "Установите `self.conn.isolation_level = None`, открывайте шаг через `BEGIN`, выполняйте непустые команды `sql.split(';')` по одной через `conn.execute(...)` (не `executescript`), обновляйте `alembic_version` и делайте `COMMIT` (или `ROLLBACK` в `except`).",
                 },
             ],
         },
